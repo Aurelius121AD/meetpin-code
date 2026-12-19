@@ -1,0 +1,710 @@
+import { MEETPIN_CONFIG } from "./config.js?v=1";
+import {
+  createRoom,
+  generatePeerId,
+  generateRoomCode,
+  getRoomMeta,
+  joinMember,
+  sendMessage,
+  setMeetingSpot,
+  subscribeRoom,
+  updateMember,
+} from "./room-service.js?v=1";
+import { VoiceCallManager } from "./voice-call.js?v=1";
+
+const SATELLITE_STYLE = {
+  version: 8,
+  sources: {
+    "esri-satellite": {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      ],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: "Imagery &copy; Esri, Maxar",
+    },
+    "esri-roads": {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+      ],
+      tileSize: 256,
+      maxzoom: 19,
+    },
+    "esri-places": {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      ],
+      tileSize: 256,
+      maxzoom: 19,
+    },
+  },
+  layers: [
+    { id: "sat-base", type: "raster", source: "esri-satellite" },
+    { id: "sat-roads", type: "raster", source: "esri-roads", paint: { "raster-opacity": 0.85 } },
+    { id: "sat-places", type: "raster", source: "esri-places", paint: { "raster-opacity": 0.95 } },
+  ],
+};
+
+const STREETS_3D_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+
+const state = {
+  durationHours: 4,
+  roomCode: null,
+  roomMeta: null,
+  myPeerId: generatePeerId(),
+  myName: "",
+  members: {},
+  meetingSpot: null,
+  messages: {},
+  activeTab: "mapView",
+  lastSeenMsgCount: 0,
+  mapStyle: "satellite",
+  is3D: true,
+  isPickingPin: false,
+  watchId: null,
+  lastGpsSent: 0,
+  voiceManager: null,
+  callStartedAt: null,
+};
+
+const el = {
+  lobbyScreen: document.getElementById("lobbyScreen"),
+  roomApp: document.getElementById("roomApp"),
+  displayNameInput: document.getElementById("displayNameInput"),
+  roomCodeInput: document.getElementById("roomCodeInput"),
+  createRoomBtn: document.getElementById("createRoomBtn"),
+  joinRoomBtn: document.getElementById("joinRoomBtn"),
+  lobbyError: document.getElementById("lobbyError"),
+
+  roomCodeDisplay: document.getElementById("roomCodeDisplay"),
+  expiryCountdown: document.getElementById("expiryCountdown"),
+  shareLinkBtn: document.getElementById("shareLinkBtn"),
+  satToggleBtn: document.getElementById("satToggleBtn"),
+  streetsToggleBtn: document.getElementById("streetsToggleBtn"),
+  tilt3dBtn: document.getElementById("tilt3dBtn"),
+  mapVoicePill: document.getElementById("mapVoicePill"),
+  mapVoiceText: document.getElementById("mapVoiceText"),
+  pinPickBanner: document.getElementById("pinPickBanner"),
+  cancelPinPickBtn: document.getElementById("cancelPinPickBtn"),
+
+  mapSheet: document.getElementById("mapSheet"),
+  mapSheetHandle: document.getElementById("mapSheetHandle"),
+  mapSheetMiniTitle: document.getElementById("mapSheetMiniTitle"),
+  mapSheetToggleText: document.getElementById("mapSheetToggleText"),
+  meetingSpotName: document.getElementById("meetingSpotName"),
+  setPinBtn: document.getElementById("setPinBtn"),
+  shareLocToggle: document.getElementById("shareLocToggle"),
+  shareLocLabel: document.getElementById("shareLocLabel"),
+  onlineCountLabel: document.getElementById("onlineCountLabel"),
+
+  chatRoomCode: document.getElementById("chatRoomCode"),
+  chatOnlineCount: document.getElementById("chatOnlineCount"),
+  chatExpiryPill: document.getElementById("chatExpiryPill"),
+  chatShareBtn: document.getElementById("chatShareBtn"),
+  chatVoiceBanner: document.getElementById("chatVoiceBanner"),
+  chatCallTimer: document.getElementById("chatCallTimer"),
+  chatCallPeers: document.getElementById("chatCallPeers"),
+  chatMuteBtn: document.getElementById("chatMuteBtn"),
+  chatLeaveCallBtn: document.getElementById("chatLeaveCallBtn"),
+  messagesList: document.getElementById("messagesList"),
+  chatForm: document.getElementById("chatForm"),
+  chatInput: document.getElementById("chatInput"),
+  unreadBadge: document.getElementById("unreadBadge"),
+
+  callRoomCode: document.getElementById("callRoomCode"),
+  callAvatarGrid: document.getElementById("callAvatarGrid"),
+  callStatusTitle: document.getElementById("callStatusTitle"),
+  callStatusSub: document.getElementById("callStatusSub"),
+  joinCallBtn: document.getElementById("joinCallBtn"),
+  muteCallBtn: document.getElementById("muteCallBtn"),
+  leaveCallBtn: document.getElementById("leaveCallBtn"),
+  remoteAudioContainer: document.getElementById("remoteAudioContainer"),
+  toast: document.getElementById("toast"),
+};
+
+let map = null;
+let meetingMarker = null;
+const memberMarkers = new Map();
+
+function showToast(text) {
+  el.toast.textContent = text;
+  el.toast.classList.remove("hidden");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.toast.classList.add("hidden"), 2500);
+}
+
+function showLobbyError(msg) {
+  el.lobbyError.textContent = msg;
+  el.lobbyError.classList.remove("hidden");
+}
+
+function initLobby() {
+  const savedName = localStorage.getItem("meetpin_name");
+  if (savedName) el.displayNameInput.value = savedName;
+
+  const params = new URLSearchParams(window.location.search);
+  const urlRoom = (params.get("room") || "").trim().toUpperCase();
+  if (urlRoom) {
+    el.roomCodeInput.value = urlRoom;
+  }
+
+  document.querySelectorAll(".expiry-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".expiry-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.durationHours = Number(btn.dataset.hours) || 4;
+    });
+  });
+
+  el.createRoomBtn.addEventListener("click", async () => {
+    const name = el.displayNameInput.value.trim();
+    if (!name) return showLobbyError("Please enter your name first.");
+    el.lobbyError.classList.add("hidden");
+    el.createRoomBtn.disabled = true;
+    try {
+      const code = generateRoomCode();
+      await createRoom(code, state.durationHours, name);
+      await enterRoom(code, name);
+    } catch (err) {
+      showLobbyError(err.message || "Could not create room.");
+      el.createRoomBtn.disabled = false;
+    }
+  });
+
+  el.joinRoomBtn.addEventListener("click", async () => {
+    const name = el.displayNameInput.value.trim();
+    const code = el.roomCodeInput.value.trim().toUpperCase();
+    if (!name) return showLobbyError("Please enter your name first.");
+    if (code.length < 4) return showLobbyError("Enter a valid room code.");
+    el.lobbyError.classList.add("hidden");
+    el.joinRoomBtn.disabled = true;
+    try {
+      const meta = await getRoomMeta(code);
+      if (!meta) {
+        showLobbyError(`Room "${code}" not found.`);
+        el.joinRoomBtn.disabled = false;
+        return;
+      }
+      if (meta.expiresAt && Date.now() > meta.expiresAt) {
+        showLobbyError(`Room "${code}" has expired. Create a new one!`);
+        el.joinRoomBtn.disabled = false;
+        return;
+      }
+      await enterRoom(code, name);
+    } catch (err) {
+      showLobbyError(err.message || "Could not join room.");
+      el.joinRoomBtn.disabled = false;
+    }
+  });
+}
+
+async function enterRoom(roomCode, name) {
+  state.roomCode = roomCode;
+  state.myName = name;
+  localStorage.setItem("meetpin_name", name);
+
+  // Update URL so sharing the browser link directly shares the room
+  const newUrl = `${window.location.pathname}?room=${roomCode}`;
+  window.history.replaceState({}, "", newUrl);
+
+  el.roomCodeDisplay.textContent = roomCode;
+  el.chatRoomCode.textContent = roomCode;
+  el.callRoomCode.textContent = roomCode;
+
+  el.lobbyScreen.classList.add("hidden");
+  el.roomApp.classList.remove("hidden");
+
+  await joinMember(roomCode, state.myPeerId, name);
+  await sendMessage(roomCode, {
+    type: "system",
+    senderId: state.myPeerId,
+    senderName: name,
+    text: `${name} joined the meetup room`,
+  });
+
+  initMap();
+  initVoiceManager();
+  bindRoomEvents();
+
+  await subscribeRoom(roomCode, {
+    onMeta: (meta) => {
+      state.roomMeta = meta;
+      updateExpiryTicker();
+    },
+    onMembers: (members) => {
+      state.members = members || {};
+      renderMembersOnMap();
+      renderCallParticipants();
+    },
+    onMeetingSpot: (spot) => {
+      state.meetingSpot = spot;
+      renderMeetingSpot();
+      renderMembersOnMap();
+    },
+    onMessages: (msgs) => {
+      state.messages = msgs || {};
+      renderMessages();
+    },
+  });
+
+  setInterval(() => {
+    updateExpiryTicker();
+    updateCallTimer();
+  }, 1000);
+}
+
+function initMap() {
+  map = new maplibregl.Map({
+    container: "map",
+    style: SATELLITE_STYLE,
+    center: MEETPIN_CONFIG.defaultCenter,
+    zoom: MEETPIN_CONFIG.defaultZoom,
+    pitch: 52,
+    bearing: -10,
+    antialias: true,
+    maxPitch: 75,
+  });
+
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+
+  map.on("style.load", () => {
+    ensureLinesLayer();
+    updateConnectionLines();
+  });
+
+  map.on("click", async (e) => {
+    if (!state.isPickingPin) return;
+    state.isPickingPin = false;
+    el.pinPickBanner.classList.add("hidden");
+
+    const { lng, lat } = e.lngLat;
+    const label = prompt("Name this Meeting Spot (e.g. Coffee Shop, SM Entrance):", "Meeting Spot") || "Meeting Spot";
+    await setMeetingSpot(state.roomCode, {
+      label: label.trim(),
+      lat,
+      lng,
+      setBy: state.myName,
+    });
+    await sendMessage(state.roomCode, {
+      type: "pin",
+      senderId: state.myPeerId,
+      senderName: state.myName,
+      text: `Meeting Spot pinned • ${label.trim()}`,
+      lat,
+      lng,
+    });
+    showToast(`Meeting Spot set: ${label.trim()}`);
+  });
+}
+
+function ensureLinesLayer() {
+  if (!map || map.getSource("friend-lines")) return;
+  map.addSource("friend-lines", {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addLayer({
+    id: "friend-lines-layer",
+    type: "line",
+    source: "friend-lines",
+    paint: {
+      "line-color": "#38bdf8",
+      "line-width": 3.5,
+      "line-dasharray": [2, 2],
+      "line-opacity": 0.92,
+    },
+  });
+}
+
+function updateConnectionLines() {
+  if (!map || !map.getSource("friend-lines")) return;
+  const features = [];
+  if (state.meetingSpot) {
+    for (const m of Object.values(state.members)) {
+      if (m && m.sharing && typeof m.lat === "number" && typeof m.lng === "number") {
+        features.push({
+          type: "Feature",
+          geometry: {
+            type: "LineString",
+            coordinates: [
+              [m.lng, m.lat],
+              [state.meetingSpot.lng, state.meetingSpot.lat],
+            ],
+          },
+        });
+      }
+    }
+  }
+  map.getSource("friend-lines").setData({ type: "FeatureCollection", features });
+}
+
+function renderMeetingSpot() {
+  if (!state.meetingSpot) {
+    el.meetingSpotName.textContent = "Not set yet";
+    el.mapSheetMiniTitle.textContent = "Meeting Spot • Not set";
+    return;
+  }
+  el.meetingSpotName.textContent = state.meetingSpot.label;
+  el.mapSheetMiniTitle.textContent = `Meeting Spot: ${state.meetingSpot.label}`;
+
+  if (!meetingMarker && map) {
+    const wrap = document.createElement("div");
+    wrap.className = "meeting-marker";
+    wrap.innerHTML = `
+      <div class="meeting-flag">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+      </div>
+      <span class="meeting-tag">${state.meetingSpot.label}</span>
+    `;
+    meetingMarker = new maplibregl.Marker({ element: wrap, anchor: "left" })
+      .setLngLat([state.meetingSpot.lng, state.meetingSpot.lat])
+      .addTo(map);
+  } else if (meetingMarker) {
+    meetingMarker.setLngLat([state.meetingSpot.lng, state.meetingSpot.lat]);
+    const tag = meetingMarker.getElement().querySelector(".meeting-tag");
+    if (tag) tag.textContent = state.meetingSpot.label;
+  }
+}
+
+function computeEtaLabel(lat, lng) {
+  if (!state.meetingSpot || typeof lat !== "number") return "";
+  const km = turf.distance(
+    turf.point([lng, lat]),
+    turf.point([state.meetingSpot.lng, state.meetingSpot.lat]),
+    { units: "kilometers" }
+  );
+  if (km < 0.1) return "Here";
+  const mins = Math.max(1, Math.round((km / MEETPIN_CONFIG.avgTravelSpeedKmh) * 60));
+  return `${mins} min`;
+}
+
+function renderMembersOnMap() {
+  const list = Object.values(state.members);
+  el.onlineCountLabel.textContent = `${list.length} online`;
+  el.chatOnlineCount.textContent = String(list.length);
+
+  const activeIds = new Set();
+  for (const m of list) {
+    if (!m || !m.sharing || typeof m.lat !== "number" || typeof m.lng !== "number") continue;
+    activeIds.add(m.id);
+
+    const eta = computeEtaLabel(m.lat, m.lng);
+    const displayName = m.id === state.myPeerId ? "You" : m.name;
+    const badgeText = eta ? `${displayName} • ${eta}` : displayName;
+
+    if (!memberMarkers.has(m.id)) {
+      const wrap = document.createElement("div");
+      wrap.className = "friend-marker";
+      const initials = (m.name || "?").slice(0, 2).toUpperCase();
+      wrap.innerHTML = `
+        <div class="friend-avatar" style="background:${m.color || "#0ea5e9"}">${initials}</div>
+        <span class="friend-label">${badgeText}</span>
+      `;
+      const marker = new maplibregl.Marker({ element: wrap })
+        .setLngLat([m.lng, m.lat])
+        .addTo(map);
+      memberMarkers.set(m.id, { marker, wrap });
+    } else {
+      const item = memberMarkers.get(m.id);
+      item.marker.setLngLat([m.lng, m.lat]);
+      const lbl = item.wrap.querySelector(".friend-label");
+      if (lbl) lbl.textContent = badgeText;
+    }
+  }
+
+  for (const [id, item] of memberMarkers.entries()) {
+    if (!activeIds.has(id)) {
+      item.marker.remove();
+      memberMarkers.delete(id);
+    }
+  }
+
+  updateConnectionLines();
+}
+
+function renderMessages() {
+  const items = Object.values(state.messages).sort((a, b) => (a.sentAt || 0) - (b.sentAt || 0));
+  el.messagesList.innerHTML = "";
+
+  for (const msg of items) {
+    if (msg.type === "pin") {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "msg-pin-card";
+      card.textContent = `📍 ${msg.text} (Tap to view on map)`;
+      card.addEventListener("click", () => {
+        switchTab("mapView");
+        if (map && typeof msg.lat === "number") {
+          map.flyTo({ center: [msg.lng, msg.lat], zoom: 16, duration: 800 });
+        }
+      });
+      el.messagesList.appendChild(card);
+      continue;
+    }
+
+    if (msg.type === "system") {
+      const sys = document.createElement("div");
+      sys.className = "msg-sender";
+      sys.style.alignSelf = "center";
+      sys.textContent = msg.text;
+      el.messagesList.appendChild(sys);
+      continue;
+    }
+
+    const isMine = msg.senderId === state.myPeerId;
+    const row = document.createElement("div");
+    row.className = `msg-row ${isMine ? "mine" : "other"}`;
+
+    const sender = document.createElement("div");
+    sender.className = "msg-sender";
+    sender.textContent = isMine ? "You" : msg.senderName;
+
+    const bubble = document.createElement("div");
+    bubble.className = "msg-bubble";
+    bubble.textContent = msg.text;
+
+    row.appendChild(sender);
+    row.appendChild(bubble);
+    el.messagesList.appendChild(row);
+  }
+
+  el.messagesList.scrollTop = el.messagesList.scrollHeight;
+
+  if (state.activeTab === "chatView") {
+    state.lastSeenMsgCount = items.length;
+    el.unreadBadge.classList.add("hidden");
+  } else {
+    const unread = Math.max(0, items.length - state.lastSeenMsgCount);
+    el.unreadBadge.textContent = String(unread);
+    el.unreadBadge.classList.toggle("hidden", unread === 0);
+  }
+}
+
+function initVoiceManager() {
+  state.voiceManager = new VoiceCallManager({
+    roomCode: state.roomCode,
+    myPeerId: state.myPeerId,
+    audioContainer: el.remoteAudioContainer,
+    onStateChange: ({ inCall, muted, startedAt }) => {
+      state.callStartedAt = startedAt;
+      el.joinCallBtn.classList.toggle("hidden", inCall);
+      el.muteCallBtn.classList.toggle("hidden", !inCall);
+      el.leaveCallBtn.classList.toggle("hidden", !inCall);
+      el.chatVoiceBanner.classList.toggle("hidden", !inCall);
+
+      el.muteCallBtn.textContent = muted ? "Unmute Mic" : "Mute Mic";
+      el.chatMuteBtn.textContent = muted ? "Unmute" : "Mute";
+      el.callStatusTitle.textContent = inCall ? "Connected to Voice Call" : "Ready to Join Voice";
+      updateCallTimer();
+    },
+  });
+}
+
+function renderCallParticipants() {
+  const inCallMembers = Object.values(state.members).filter((m) => m && m.inCall);
+  el.mapVoiceText.textContent = inCallMembers.length > 0 ? `Voice Call • ${inCallMembers.length} Live` : "Voice Call";
+  el.chatCallPeers.textContent = `${inCallMembers.length} in call`;
+
+  el.callAvatarGrid.innerHTML = "";
+  for (const m of inCallMembers) {
+    const chip = document.createElement("div");
+    chip.className = "call-peer-chip";
+    chip.innerHTML = `
+      <div class="call-peer-circle" style="background:${m.color || "#0ea5e9"}">${(m.name || "?").slice(0, 2).toUpperCase()}</div>
+      <span>${m.id === state.myPeerId ? "You" : m.name}</span>
+    `;
+    el.callAvatarGrid.appendChild(chip);
+  }
+}
+
+function updateCallTimer() {
+  if (!state.callStartedAt) return;
+  const secs = Math.floor((Date.now() - state.callStartedAt) / 1000);
+  const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+  const ss = String(secs % 60).padStart(2, "0");
+  el.chatCallTimer.textContent = `${mm}:${ss}`;
+}
+
+function updateExpiryTicker() {
+  if (!state.roomMeta?.expiresAt) return;
+  const leftMs = Math.max(0, state.roomMeta.expiresAt - Date.now());
+  const h = Math.floor(leftMs / 3600000);
+  const m = Math.floor((leftMs % 3600000) / 60000);
+  const label = leftMs === 0 ? "Expired" : `${h}h ${m}m left`;
+  el.expiryCountdown.textContent = label;
+  el.chatExpiryPill.textContent = `Expires in ${h}h ${m}m`;
+}
+
+function switchTab(tabId) {
+  state.activeTab = tabId;
+  document.querySelectorAll(".tab-view").forEach((v) => v.classList.toggle("active", v.id === tabId));
+  document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
+  if (tabId === "mapView" && map) {
+    setTimeout(() => map.resize(), 50);
+  }
+  if (tabId === "chatView") {
+    state.lastSeenMsgCount = Object.keys(state.messages).length;
+    el.unreadBadge.classList.add("hidden");
+    el.messagesList.scrollTop = el.messagesList.scrollHeight;
+  }
+}
+
+async function shareRoomLink() {
+  const url = `${window.location.origin}${window.location.pathname}?room=${state.roomCode}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: `Join MeetPin Room ${state.roomCode}`, url });
+      return;
+    } catch {}
+  }
+  await navigator.clipboard.writeText(url);
+  showToast(`Room link copied! (${state.roomCode})`);
+}
+
+function bindRoomEvents() {
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  el.shareLinkBtn.addEventListener("click", shareRoomLink);
+  el.chatShareBtn.addEventListener("click", shareRoomLink);
+  el.mapVoicePill.addEventListener("click", () => switchTab("callView"));
+
+  // Map Style & 3D controls
+  el.satToggleBtn.addEventListener("click", () => {
+    if (state.mapStyle === "satellite") return;
+    state.mapStyle = "satellite";
+    el.satToggleBtn.classList.add("active");
+    el.streetsToggleBtn.classList.remove("active");
+    map.setStyle(SATELLITE_STYLE);
+  });
+
+  el.streetsToggleBtn.addEventListener("click", () => {
+    if (state.mapStyle === "streets") return;
+    state.mapStyle = "streets";
+    el.streetsToggleBtn.classList.add("active");
+    el.satToggleBtn.classList.remove("active");
+    map.setStyle(STREETS_3D_STYLE);
+  });
+
+  el.tilt3dBtn.addEventListener("click", () => {
+    state.is3D = !state.is3D;
+    el.tilt3dBtn.classList.toggle("active", state.is3D);
+    map.easeTo({ pitch: state.is3D ? 52 : 0, bearing: state.is3D ? -10 : 0, duration: 450 });
+  });
+
+  // Set Meeting Pin
+  el.setPinBtn.addEventListener("click", () => {
+    state.isPickingPin = true;
+    el.pinPickBanner.classList.remove("hidden");
+  });
+  el.cancelPinPickBtn.addEventListener("click", () => {
+    state.isPickingPin = false;
+    el.pinPickBanner.classList.add("hidden");
+  });
+
+  // 60fps Map Sheet Collapse
+  const setCollapsed = (c) => {
+    el.mapSheet.classList.toggle("collapsed", c);
+    el.mapSheetToggleText.textContent = c ? "Show ▴" : "Hide ▾";
+  };
+  el.mapSheetHandle.addEventListener("click", () => setCollapsed(!el.mapSheet.classList.contains("collapsed")));
+  let startY = null;
+  el.mapSheetHandle.addEventListener("touchstart", (e) => (startY = e.touches[0].clientY), { passive: true });
+  el.mapSheetHandle.addEventListener("touchend", (e) => {
+    if (startY === null) return;
+    const dy = e.changedTouches[0].clientY - startY;
+    startY = null;
+    if (dy > 24) setCollapsed(true);
+    else if (dy < -24) setCollapsed(false);
+  }, { passive: true });
+
+  // Live Location Sharing Toggle
+  el.shareLocToggle.addEventListener("change", () => {
+    if (el.shareLocToggle.checked) startLocationSharing();
+    else stopLocationSharing();
+  });
+
+  // Group Chat & Quick Pings
+  el.chatForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = el.chatInput.value.trim();
+    if (!text) return;
+    el.chatInput.value = "";
+    await sendMessage(state.roomCode, {
+      type: "text",
+      senderId: state.myPeerId,
+      senderName: state.myName,
+      text,
+    });
+  });
+
+  document.querySelectorAll(".ping-chip").forEach((chip) => {
+    chip.addEventListener("click", async () => {
+      await sendMessage(state.roomCode, {
+        type: "text",
+        senderId: state.myPeerId,
+        senderName: state.myName,
+        text: chip.dataset.ping,
+      });
+    });
+  });
+
+  // Voice Call Controls
+  el.joinCallBtn.addEventListener("click", async () => {
+    try {
+      await state.voiceManager.join(state.members);
+      showToast("Joined live voice call");
+    } catch (err) {
+      showToast(err.message || "Microphone access denied");
+    }
+  });
+  el.muteCallBtn.addEventListener("click", () => state.voiceManager.toggleMute());
+  el.chatMuteBtn.addEventListener("click", () => state.voiceManager.toggleMute());
+  el.leaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
+  el.chatLeaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
+}
+
+function startLocationSharing() {
+  if (!("geolocation" in navigator)) {
+    showToast("GPS not supported in this browser");
+    el.shareLocToggle.checked = false;
+    return;
+  }
+  el.shareLocLabel.textContent = "Sharing Location: ON";
+  let firstFix = true;
+
+  state.watchId = navigator.geolocation.watchPosition(
+    async (pos) => {
+      const now = Date.now();
+      const { latitude: lat, longitude: lng } = pos.coords;
+      if (firstFix && map) {
+        firstFix = false;
+        map.flyTo({ center: [lng, lat], zoom: 16, pitch: state.is3D ? 55 : 0, duration: 850 });
+      }
+      if (now - state.lastGpsSent < MEETPIN_CONFIG.gpsUpdateIntervalMs) return;
+      state.lastGpsSent = now;
+      await updateMember(state.roomCode, state.myPeerId, { sharing: true, lat, lng });
+    },
+    (err) => {
+      showToast(`GPS error: ${err.message}`);
+      stopLocationSharing();
+    },
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+  );
+}
+
+async function stopLocationSharing() {
+  if (state.watchId !== null) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
+  }
+  el.shareLocToggle.checked = false;
+  el.shareLocLabel.textContent = "Sharing Location: OFF";
+  await updateMember(state.roomCode, state.myPeerId, { sharing: false, lat: null, lng: null });
+}
+
+initLobby();
