@@ -134,3 +134,17 @@ export async function subscribeSignals(roomCode, myPeerId, onSignal) {
   });
   return () => unsub();
 }
+
+export async function subscribeMaintenance(onUpdate) {
+  const { db, mod } = await ensureDb();
+  const mRef = mod.ref(db, "meetpin_config/maintenance");
+  const unsub = mod.onValue(mRef, (snap) => {
+    const val = snap.val();
+    if (typeof val === "object" && val !== null) {
+      onUpdate(Boolean(val.active), val.message || "");
+    } else {
+      onUpdate(Boolean(val), "");
+    }
+  });
+  return () => unsub();
+}

@@ -1399,3 +1399,40 @@ input {
   border-radius: 14px;
   box-shadow: var(--shadow-lg);
 }
+
+/* Live Maintenance Overlay */
+.maintenance-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: linear-gradient(160deg, var(--sky-100) 0%, var(--sky-50) 50%, var(--white) 100%);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.maintenance-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--white);
+  border: 1px solid var(--border-strong);
+  border-radius: 26px;
+  padding: 30px 24px;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.maintenance-card h2 {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--sky-900);
+}
+
+.maintenance-card p {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}

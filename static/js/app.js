@@ -8,9 +8,10 @@ import {
   leaveMember,
   sendMessage,
   setMeetingSpot,
+  subscribeMaintenance,
   subscribeRoom,
   updateMember,
-} from "./room-service.js?v=4";
+} from "./room-service.js?v=5";
 import { VoiceCallManager } from "./voice-call.js?v=4";
 
 function getCookie(name) {
@@ -159,6 +160,8 @@ const el = {
   photoFileInput: document.getElementById("photoFileInput"),
   photoLightbox: document.getElementById("photoLightbox"),
   lightboxImg: document.getElementById("lightboxImg"),
+  maintenanceOverlay: document.getElementById("maintenanceOverlay"),
+  maintenanceMsg: document.getElementById("maintenanceMsg"),
 };
 
 let map = null;
@@ -1048,5 +1051,13 @@ async function stopLocationSharing() {
   el.shareLocLabel.textContent = "Sharing Location: OFF";
   await updateMember(state.roomCode, state.myPeerId, { sharing: false, lat: null, lng: null });
 }
+
+subscribeMaintenance((isMaintenance, message) => {
+  if (!el.maintenanceOverlay) return;
+  el.maintenanceOverlay.classList.toggle("hidden", !isMaintenance);
+  if (message && el.maintenanceMsg) {
+    el.maintenanceMsg.textContent = message;
+  }
+}).catch(() => {});
 
 initLobby();
