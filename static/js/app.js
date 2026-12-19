@@ -142,6 +142,28 @@ const el = {
 let map = null;
 let meetingMarker = null;
 const memberMarkers = new Map();
+const mediaBlobUrlCache = new Map(); // msgKey -> blob: URL for reliable video playback
+
+function dataUrlToBlobUrl(cacheKey, dataUrl) {
+  if (mediaBlobUrlCache.has(cacheKey)) return mediaBlobUrlCache.get(cacheKey);
+  try {
+    const commaIdx = dataUrl.indexOf(",");
+    if (commaIdx === -1) return dataUrl;
+    const header = dataUrl.slice(0, commaIdx);
+    const base64 = dataUrl.slice(commaIdx + 1);
+    const mimeMatch = header.match(/^data:([^;,]+)/i);
+    const cleanMime = mimeMatch ? mimeMatch[1] : "video/webm";
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], { type: cleanMime });
+    const blobUrl = URL.createObjectURL(blob);
+    mediaBlobUrlCache.set(cacheKey, blobUrl);
+    return blobUrl;
+  } catch {
+    return dataUrl;
+  }
+}
 
 function showToast(text) {
   el.toast.textContent = text;
@@ -440,14 +462,17 @@ function renderMembersOnMap() {
 }
 
 function renderMessages() {
-  const items = Object.values(state.messages).sort((a, b) => (a.sentAt || 0) - (b.sentAt || 0));
-  el.messagesList.innerHTML = "";
+  const entries = Object.entries(state.messages).sort(([, a], [, b]) => (a.sentAt || 0) - (b.sentAt || 0));
+  const renderedKeys = new Set(Array.from(el.messagesList.children).map((n) => n.dataset.msgKey));
 
-  for (const msg of items) {
+  for (const [msgKey, msg] of entries) {
+    if (renderedKeys.has(msgKey)) continue;
+
     if (msg.type === "pin") {
       const card = document.createElement("button");
       card.type = "button";
       card.className = "msg-pin-card";
+      card.dataset.msgKey = msgKey;
       card.textContent = `📍 ${msg.text} (Tap to view on map)`;
       card.addEventListener("click", () => {
         switchTab("mapView");
@@ -462,6 +487,7 @@ function renderMessages() {
     if (msg.type === "system") {
       const sys = document.createElement("div");
       sys.className = "msg-sender";
+      sys.dataset.msgKey = msgKey;
       sys.style.alignSelf = "center";
       sys.textContent = msg.text;
       el.messagesList.appendChild(sys);
@@ -471,6 +497,7 @@ function renderMessages() {
     const isMine = msg.senderId === state.myPeerId;
     const row = document.createElement("div");
     row.className = `msg-row ${isMine ? "mine" : "other"}`;
+    row.dataset.msgKey = msgKey;
 
     const sender = document.createElement("div");
     sender.className = "msg-sender";
@@ -493,10 +520,17 @@ function renderMessages() {
       bubble.className = "msg-bubble media-bubble";
       const vid = document.createElement("video");
       vid.className = "msg-media-video";
-      vid.src = msg.mediaUrl;
+      vid.src = dataUrlToBlobUrl(msgKey, msg.mediaUrl);
       vid.controls = true;
       vid.playsInline = true;
-      vid.preload = "metadata";
+      vid.setAttribute("playsinline", "");
+      vid.preload = "auto";
+      vid.onerror = () => {
+        const note = document.createElement("div");
+        note.style.cssText = "font-size:11px;padding:6px 8px;color:#fff;";
+        note.textContent = "Video format not supported on this browser";
+        bubble.appendChild(note);
+      };
       bubble.appendChild(vid);
     } else {
       bubble.className = "msg-bubble";
@@ -511,10 +545,10 @@ function renderMessages() {
   el.messagesList.scrollTop = el.messagesList.scrollHeight;
 
   if (state.activeTab === "chatView") {
-    state.lastSeenMsgCount = items.length;
+    state.lastSeenMsgCount = entries.length;
     el.unreadBadge.classList.add("hidden");
   } else {
-    const unread = Math.max(0, items.length - state.lastSeenMsgCount);
+    const unread = Math.max(0, entries.length - state.lastSeenMsgCount);
     el.unreadBadge.textContent = String(unread);
     el.unreadBadge.classList.toggle("hidden", unread === 0);
   }
@@ -817,11 +851,14 @@ function startShortVideoRecording() {
     return;
   }
   recChunks = [];
-  const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")
-    ? "video/webm;codecs=vp8,opus"
-    : MediaRecorder.isTypeSupported("video/mp4")
-    ? "video/mp4"
-    : "";
+  // Prefer MP4 first for universal playback (iOS Safari + Android + Desktop), fallback to WebM
+  const preferredMimes = [
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+  const mimeType = preferredMimes.find((m) => MediaRecorder.isTypeSupported(m)) || "";
 
   mediaRecorder = new MediaRecorder(recStream, {
     ...(mimeType ? { mimeType } : {}),
@@ -835,7 +872,8 @@ function startShortVideoRecording() {
 
   mediaRecorder.onstop = async () => {
     clearInterval(recInterval);
-    const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || "video/webm" });
+    const cleanType = (mediaRecorder.mimeType || "video/webm").split(";")[0];
+    const blob = new Blob(recChunks, { type: cleanType });
     closeVideoRecorderModal();
     if (blob.size > MAX_VIDEO_BYTES) {
       showToast("Video too large — try a shorter clip");
@@ -859,7 +897,7 @@ function startShortVideoRecording() {
   recStartMs = Date.now();
   el.startRecBtn.classList.add("hidden");
   el.stopRecBtn.classList.remove("hidden");
-  mediaRecorder.start();
+  mediaRecorder.start(250);
 
   recInterval = setInterval(() => {
     const elapsed = (Date.now() - recStartMs) / 1000;
