@@ -178,9 +178,9 @@ const el = {
   lightboxImg: document.getElementById("lightboxImg"),
   maintenanceOverlay: document.getElementById("maintenanceOverlay"),
   maintenanceMsg: document.getElementById("maintenanceMsg"),
-  cookieBanner: document.getElementById("cookieBanner"),
-  cookieAllowBtn: document.getElementById("cookieAllowBtn"),
-  cookieDeclineBtn: document.getElementById("cookieDeclineBtn"),
+  prefsPrompt: document.getElementById("prefsPrompt"),
+  prefsAllowBtn: document.getElementById("prefsAllowBtn"),
+  prefsDeclineBtn: document.getElementById("prefsDeclineBtn"),
 };
 
 let map = null;
@@ -204,11 +204,11 @@ function showLobbyError(msg) {
 
 function initCookieConsent() {
   const existing = getCookie("meetpin_cookie_consent") || sessionStorage.getItem("meetpin_cookie_choice");
-  if (!existing && el.cookieBanner) {
-    el.cookieBanner.classList.remove("hidden");
+  if (!existing && el.prefsPrompt) {
+    el.prefsPrompt.classList.remove("hidden");
   }
 
-  el.cookieAllowBtn?.addEventListener("click", () => {
+  el.prefsAllowBtn?.addEventListener("click", () => {
     cookiesAllowed = true;
     setCookie("meetpin_cookie_consent", "allow", 365);
     setCookie("meetpin_peer_id", state.myPeerId, 30);
@@ -218,11 +218,11 @@ function initCookieConsent() {
       setCookie("meetpin_name", currentName, 30);
       localStorage.setItem("meetpin_name", currentName);
     }
-    el.cookieBanner.classList.add("hidden");
-    showToast("Cookies enabled");
+    el.prefsPrompt.classList.add("hidden");
+    showToast("Cookies allowed — username saved!");
   });
 
-  el.cookieDeclineBtn?.addEventListener("click", () => {
+  el.prefsDeclineBtn?.addEventListener("click", () => {
     cookiesAllowed = false;
     sessionStorage.setItem("meetpin_cookie_choice", "decline");
     deleteCookie("meetpin_cookie_consent");
@@ -230,7 +230,7 @@ function initCookieConsent() {
     deleteCookie("meetpin_peer_id");
     localStorage.removeItem("meetpin_name");
     localStorage.removeItem("meetpin_peer_id");
-    el.cookieBanner.classList.add("hidden");
+    el.prefsPrompt.classList.add("hidden");
     showToast("Cookies declined (session only)");
   });
 }

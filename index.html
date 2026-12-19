@@ -17,7 +17,7 @@
   <!-- Turf.js (Distance & ETA math) -->
   <script src="https://unpkg.com/@turf/turf@7/turf.min.js"></script>
 
-  <link rel="stylesheet" href="./static/css/styles.css?v=6" />
+  <link rel="stylesheet" href="./static/css/styles.css?v=7" />
 </head>
 <body>
   <!-- =====================================================================
@@ -285,20 +285,20 @@
     </div>
   </div>
 
-  <!-- Cookie Consent Banner (Allow / Decline) -->
-  <div id="cookieBanner" class="cookie-banner hidden" role="dialog" aria-label="Cookie preferences">
-    <div class="cookie-text">
-      <strong>Cookies</strong> — Allow MeetPin to save your username and prevent duplicate users when rejoining?
+  <!-- Save Preferences / Cookie Prompt (Brave-safe class name) -->
+  <div id="prefsPrompt" class="prefs-prompt hidden" role="dialog" aria-label="Save preferences">
+    <div class="prefs-text">
+      <strong>Save your session?</strong> Allow MeetPin to store a cookie so your username stays saved and you won't duplicate when rejoining.
     </div>
-    <div class="cookie-actions">
-      <button id="cookieDeclineBtn" class="btn-ghost-sky" type="button">Decline</button>
-      <button id="cookieAllowBtn" class="btn-sky-sm" type="button">Allow</button>
+    <div class="prefs-actions">
+      <button id="prefsDeclineBtn" class="btn-ghost-sky" type="button">Decline</button>
+      <button id="prefsAllowBtn" class="btn-sky-sm" type="button">Allow</button>
     </div>
   </div>
 
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./static/js/app.js?v=6"></script>
+  <script type="module" src="./static/js/app.js?v=7"></script>
 </body>
 </html>
