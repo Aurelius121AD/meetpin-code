@@ -11,7 +11,7 @@ import {
   subscribeMaintenance,
   subscribeRoom,
   updateMember,
-} from "./room-service.js?v=5";
+} from "./room-service.js?v=8";
 import { VoiceCallManager } from "./voice-call.js?v=4";
 
 function getCookie(name) {
@@ -49,36 +49,21 @@ function getOrCreatePersistentPeerId() {
 const SATELLITE_STYLE = {
   version: 8,
   sources: {
-    "esri-satellite": {
+    "hidpi-satellite": {
       type: "raster",
       tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        "https://mt0.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&scale=2",
+        "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&scale=2",
+        "https://mt2.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&scale=2",
+        "https://mt3.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&scale=2",
       ],
       tileSize: 256,
-      maxzoom: 19,
-      attribution: "Imagery &copy; Esri, Maxar",
-    },
-    "esri-roads": {
-      type: "raster",
-      tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
-      ],
-      tileSize: 256,
-      maxzoom: 19,
-    },
-    "esri-places": {
-      type: "raster",
-      tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-      ],
-      tileSize: 256,
-      maxzoom: 19,
+      maxzoom: 21,
+      attribution: "Satellite &copy; Google",
     },
   },
   layers: [
-    { id: "sat-base", type: "raster", source: "esri-satellite" },
-    { id: "sat-roads", type: "raster", source: "esri-roads", paint: { "raster-opacity": 0.85 } },
-    { id: "sat-places", type: "raster", source: "esri-places", paint: { "raster-opacity": 0.95 } },
+    { id: "sat-base", type: "raster", source: "hidpi-satellite" },
   ],
 };
 
@@ -173,7 +158,11 @@ const el = {
   remoteAudioContainer: document.getElementById("remoteAudioContainer"),
   toast: document.getElementById("toast"),
   photoBtn: document.getElementById("photoBtn"),
-  photoFileInput: document.getElementById("photoFileInput"),
+  cameraModal: document.getElementById("cameraModal"),
+  closeCameraBtn: document.getElementById("closeCameraBtn"),
+  cameraPreview: document.getElementById("cameraPreview"),
+  flipCameraBtn: document.getElementById("flipCameraBtn"),
+  snapPhotoBtn: document.getElementById("snapPhotoBtn"),
   photoLightbox: document.getElementById("photoLightbox"),
   lightboxImg: document.getElementById("lightboxImg"),
   maintenanceOverlay: document.getElementById("maintenanceOverlay"),
@@ -1085,54 +1074,93 @@ function bindRoomEvents() {
   el.leaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
   el.chatLeaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
 
-  // Photo Sharing (5s video removed per user request)
-  el.photoBtn.addEventListener("click", () => el.photoFileInput.click());
-  el.photoFileInput.addEventListener("change", handlePhotoUpload);
+  // Live Camera-Only Photo Capture (No gallery file upload)
+  el.photoBtn.addEventListener("click", openLiveCamera);
+  el.closeCameraBtn.addEventListener("click", closeLiveCamera);
+  el.flipCameraBtn.addEventListener("click", flipLiveCamera);
+  el.snapPhotoBtn.addEventListener("click", snapAndSendPhoto);
   el.photoLightbox.addEventListener("click", () => el.photoLightbox.classList.add("hidden"));
 }
 
-function compressImageToDataUrl(file, maxDim = 960, quality = 0.72) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      let { width, height } = img;
-      if (width > maxDim || height > maxDim) {
-        const scale = maxDim / Math.max(width, height);
-        width = Math.round(width * scale);
-        height = Math.round(height * scale);
-      }
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-      URL.revokeObjectURL(objectUrl);
-      resolve(canvas.toDataURL("image/jpeg", quality));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error("Could not read image"));
-    };
-    img.src = objectUrl;
+let camStream = null;
+let camFacing = "environment";
+
+async function startCameraStream() {
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+  }
+  camStream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: camFacing, width: { ideal: 1280 }, height: { ideal: 960 } },
+    audio: false,
   });
+  el.cameraPreview.srcObject = camStream;
 }
 
-async function handlePhotoUpload(e) {
-  const file = e.target.files?.[0];
-  e.target.value = "";
-  if (!file) return;
+async function openLiveCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("Live camera requires HTTPS in a modern browser");
+    return;
+  }
+  el.cameraModal.classList.remove("hidden");
   try {
-    showToast("Sending photo...");
-    const dataUrl = await compressImageToDataUrl(file);
+    await startCameraStream();
+  } catch {
+    closeLiveCamera();
+    showToast("Camera permission denied or unavailable");
+  }
+}
+
+function closeLiveCamera() {
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+  }
+  el.cameraPreview.srcObject = null;
+  el.cameraModal.classList.add("hidden");
+}
+
+async function flipLiveCamera() {
+  camFacing = camFacing === "environment" ? "user" : "environment";
+  try {
+    await startCameraStream();
+  } catch {
+    showToast("Could not switch camera");
+  }
+}
+
+async function snapAndSendPhoto() {
+  const video = el.cameraPreview;
+  if (!video.videoWidth || !video.videoHeight) {
+    showToast("Camera is still loading...");
+    return;
+  }
+  const maxDim = 960;
+  let w = video.videoWidth;
+  let h = video.videoHeight;
+  if (w > maxDim || h > maxDim) {
+    const scale = maxDim / Math.max(w, h);
+    w = Math.round(w * scale);
+    h = Math.round(h * scale);
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext("2d").drawImage(video, 0, 0, w, h);
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.75);
+
+  closeLiveCamera();
+  try {
+    showToast("Sending live photo...");
     await sendMessage(state.roomCode, {
       type: "photo",
       senderId: state.myPeerId,
       senderName: state.myName,
       mediaUrl: dataUrl,
-      text: "Sent a photo",
+      text: "Took a live photo",
     });
-  } catch (err) {
-    showToast(err.message || "Could not send photo");
+  } catch {
+    showToast("Could not send photo");
   }
 }
 

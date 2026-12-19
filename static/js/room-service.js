@@ -52,7 +52,19 @@ export async function createRoom(roomCode, durationHours, hostName) {
 export async function getRoomMeta(roomCode) {
   const { db, mod } = await ensureDb();
   const snap = await mod.get(mod.ref(db, `${MEETPIN_CONFIG.rootPath}/${roomCode}/meta`));
-  return snap.exists() ? snap.val() : null;
+  if (!snap.exists()) return null;
+  const meta = snap.val();
+  // Auto-delete expired rooms from Firebase so temporary chats don't stay stored
+  if (meta.expiresAt && Date.now() > meta.expiresAt) {
+    await mod.remove(mod.ref(db, `${MEETPIN_CONFIG.rootPath}/${roomCode}`));
+    return { ...meta, expiredDeleted: true };
+  }
+  return meta;
+}
+
+export async function deleteRoom(roomCode) {
+  const { db, mod } = await ensureDb();
+  await mod.remove(mod.ref(db, `${MEETPIN_CONFIG.rootPath}/${roomCode}`));
 }
 
 export async function joinMember(roomCode, peerId, name) {

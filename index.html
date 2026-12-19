@@ -211,11 +211,10 @@
         <button class="ping-chip" type="button" data-ping="I'm here!">I'm here!</button>
       </div>
 
-      <!-- Message Composer (Text + Photos) -->
+      <!-- Message Composer (Text + Live Camera Only — No File Upload) -->
       <form id="chatForm" class="chat-composer">
-        <input id="photoFileInput" type="file" accept="image/*" class="hidden" />
-        <button id="photoBtn" class="btn-media" type="button" title="Send Photo" aria-label="Send photo">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        <button id="photoBtn" class="btn-media" type="button" title="Take Live Photo" aria-label="Take live photo">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
         <input id="chatInput" class="chat-input" type="text" placeholder="Message..." autocomplete="off" />
         <button class="btn-send" type="submit" aria-label="Send message">
@@ -269,6 +268,21 @@
     </nav>
   </div>
 
+  <!-- Live Camera Capture Modal (No Gallery Upload) -->
+  <div id="cameraModal" class="media-modal hidden" role="dialog" aria-modal="true" aria-label="Live camera capture">
+    <div class="media-modal-card">
+      <div class="media-modal-header">
+        <strong>Live Camera</strong>
+        <button id="closeCameraBtn" class="btn-ghost-sky" type="button">Close ✕</button>
+      </div>
+      <video id="cameraPreview" class="video-preview" autoplay muted playsinline></video>
+      <div class="media-modal-actions">
+        <button id="flipCameraBtn" class="btn-secondary" type="button">Flip</button>
+        <button id="snapPhotoBtn" class="btn-primary" type="button">Take & Send Photo</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Lightbox for Full-Screen Photo View -->
   <div id="photoLightbox" class="media-modal hidden" role="dialog" aria-modal="true">
     <img id="lightboxImg" class="lightbox-img" alt="Shared photo" />
@@ -299,6 +313,6 @@
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./static/js/app.js?v=7"></script>
+  <script type="module" src="./static/js/app.js?v=8"></script>
 </body>
 </html>
