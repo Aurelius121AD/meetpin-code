@@ -123,6 +123,20 @@ const el = {
   leaveCallBtn: document.getElementById("leaveCallBtn"),
   remoteAudioContainer: document.getElementById("remoteAudioContainer"),
   toast: document.getElementById("toast"),
+  photoBtn: document.getElementById("photoBtn"),
+  videoBtn: document.getElementById("videoBtn"),
+  photoFileInput: document.getElementById("photoFileInput"),
+  videoFileInput: document.getElementById("videoFileInput"),
+  videoModal: document.getElementById("videoModal"),
+  closeVideoModalBtn: document.getElementById("closeVideoModalBtn"),
+  videoPreview: document.getElementById("videoPreview"),
+  recProgressBar: document.getElementById("recProgressBar"),
+  recTimerText: document.getElementById("recTimerText"),
+  startRecBtn: document.getElementById("startRecBtn"),
+  stopRecBtn: document.getElementById("stopRecBtn"),
+  pickVideoFileBtn: document.getElementById("pickVideoFileBtn"),
+  photoLightbox: document.getElementById("photoLightbox"),
+  lightboxImg: document.getElementById("lightboxImg"),
 };
 
 let map = null;
@@ -463,8 +477,31 @@ function renderMessages() {
     sender.textContent = isMine ? "You" : msg.senderName;
 
     const bubble = document.createElement("div");
-    bubble.className = "msg-bubble";
-    bubble.textContent = msg.text;
+    if (msg.type === "photo" && msg.mediaUrl) {
+      bubble.className = "msg-bubble media-bubble";
+      const img = document.createElement("img");
+      img.className = "msg-media-img";
+      img.src = msg.mediaUrl;
+      img.alt = "Shared photo";
+      img.loading = "lazy";
+      img.addEventListener("click", () => {
+        el.lightboxImg.src = msg.mediaUrl;
+        el.photoLightbox.classList.remove("hidden");
+      });
+      bubble.appendChild(img);
+    } else if (msg.type === "video" && msg.mediaUrl) {
+      bubble.className = "msg-bubble media-bubble";
+      const vid = document.createElement("video");
+      vid.className = "msg-media-video";
+      vid.src = msg.mediaUrl;
+      vid.controls = true;
+      vid.playsInline = true;
+      vid.preload = "metadata";
+      bubble.appendChild(vid);
+    } else {
+      bubble.className = "msg-bubble";
+      bubble.textContent = msg.text;
+    }
 
     row.appendChild(sender);
     row.appendChild(bubble);
@@ -666,6 +703,222 @@ function bindRoomEvents() {
   el.chatMuteBtn.addEventListener("click", () => state.voiceManager.toggleMute());
   el.leaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
   el.chatLeaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
+
+  // Photo & 5-Second Video Sharing
+  el.photoBtn.addEventListener("click", () => el.photoFileInput.click());
+  el.photoFileInput.addEventListener("change", handlePhotoUpload);
+  el.photoLightbox.addEventListener("click", () => el.photoLightbox.classList.add("hidden"));
+
+  el.videoBtn.addEventListener("click", openVideoRecorderModal);
+  el.closeVideoModalBtn.addEventListener("click", closeVideoRecorderModal);
+  el.startRecBtn.addEventListener("click", startShortVideoRecording);
+  el.stopRecBtn.addEventListener("click", stopShortVideoRecording);
+  el.pickVideoFileBtn.addEventListener("click", () => el.videoFileInput.click());
+  el.videoFileInput.addEventListener("change", handleVideoFileUpload);
+}
+
+const MAX_VIDEO_SECONDS = 5;
+const MAX_VIDEO_BYTES = 2.8 * 1024 * 1024;
+let recStream = null;
+let mediaRecorder = null;
+let recChunks = [];
+let recInterval = null;
+let recStartMs = 0;
+
+function compressImageToDataUrl(file, maxDim = 960, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const scale = maxDim / Math.max(width, height);
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(objectUrl);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Could not read image"));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Failed to read media"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function handlePhotoUpload(e) {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    showToast("Sending photo...");
+    const dataUrl = await compressImageToDataUrl(file);
+    await sendMessage(state.roomCode, {
+      type: "photo",
+      senderId: state.myPeerId,
+      senderName: state.myName,
+      mediaUrl: dataUrl,
+      text: "Sent a photo",
+    });
+  } catch (err) {
+    showToast(err.message || "Could not send photo");
+  }
+}
+
+async function openVideoRecorderModal() {
+  el.videoModal.classList.remove("hidden");
+  el.recProgressBar.style.width = "0%";
+  el.recTimerText.textContent = "0.0s / 5.0s";
+  el.startRecBtn.classList.remove("hidden");
+  el.stopRecBtn.classList.add("hidden");
+
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: true,
+    });
+    el.videoPreview.srcObject = recStream;
+  } catch {
+    showToast("Camera unavailable — you can still tap Upload File (5s max)");
+  }
+}
+
+function closeVideoRecorderModal() {
+  clearInterval(recInterval);
+  if (mediaRecorder && mediaRecorder.state === "recording") {
+    mediaRecorder.onstop = null;
+    mediaRecorder.stop();
+  }
+  if (recStream) {
+    recStream.getTracks().forEach((t) => t.stop());
+    recStream = null;
+  }
+  el.videoPreview.srcObject = null;
+  el.videoModal.classList.add("hidden");
+}
+
+function startShortVideoRecording() {
+  if (!recStream) {
+    showToast("Camera not ready — tap Upload File instead");
+    return;
+  }
+  recChunks = [];
+  const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")
+    ? "video/webm;codecs=vp8,opus"
+    : MediaRecorder.isTypeSupported("video/mp4")
+    ? "video/mp4"
+    : "";
+
+  mediaRecorder = new MediaRecorder(recStream, {
+    ...(mimeType ? { mimeType } : {}),
+    videoBitsPerSecond: 450000,
+    audioBitsPerSecond: 64000,
+  });
+
+  mediaRecorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
+  };
+
+  mediaRecorder.onstop = async () => {
+    clearInterval(recInterval);
+    const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || "video/webm" });
+    closeVideoRecorderModal();
+    if (blob.size > MAX_VIDEO_BYTES) {
+      showToast("Video too large — try a shorter clip");
+      return;
+    }
+    try {
+      showToast("Sending 5s video...");
+      const dataUrl = await blobToDataUrl(blob);
+      await sendMessage(state.roomCode, {
+        type: "video",
+        senderId: state.myPeerId,
+        senderName: state.myName,
+        mediaUrl: dataUrl,
+        text: "Sent a 5s video",
+      });
+    } catch {
+      showToast("Could not send video");
+    }
+  };
+
+  recStartMs = Date.now();
+  el.startRecBtn.classList.add("hidden");
+  el.stopRecBtn.classList.remove("hidden");
+  mediaRecorder.start();
+
+  recInterval = setInterval(() => {
+    const elapsed = (Date.now() - recStartMs) / 1000;
+    const clamped = Math.min(MAX_VIDEO_SECONDS, elapsed);
+    el.recProgressBar.style.width = `${(clamped / MAX_VIDEO_SECONDS) * 100}%`;
+    el.recTimerText.textContent = `${clamped.toFixed(1)}s / 5.0s`;
+    if (elapsed >= MAX_VIDEO_SECONDS) {
+      stopShortVideoRecording();
+    }
+  }, 100);
+}
+
+function stopShortVideoRecording() {
+  if (mediaRecorder && mediaRecorder.state === "recording") {
+    mediaRecorder.stop();
+  }
+}
+
+async function handleVideoFileUpload(e) {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+
+  // Enforce strict 5-second video duration limit
+  const tempUrl = URL.createObjectURL(file);
+  const probe = document.createElement("video");
+  probe.preload = "metadata";
+  probe.src = tempUrl;
+
+  probe.onloadedmetadata = async () => {
+    URL.revokeObjectURL(tempUrl);
+    if (probe.duration > MAX_VIDEO_SECONDS + 0.5) {
+      showToast(`Video is ${probe.duration.toFixed(1)}s — limited to 5 seconds max!`);
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      showToast("Video file is too large (max ~2.8 MB). Use the 5s Record button!");
+      return;
+    }
+    closeVideoRecorderModal();
+    try {
+      showToast("Sending short video...");
+      const dataUrl = await blobToDataUrl(file);
+      await sendMessage(state.roomCode, {
+        type: "video",
+        senderId: state.myPeerId,
+        senderName: state.myName,
+        mediaUrl: dataUrl,
+        text: "Sent a short video",
+      });
+    } catch {
+      showToast("Could not send video");
+    }
+  };
+
+  probe.onerror = () => {
+    URL.revokeObjectURL(tempUrl);
+    showToast("Unsupported video format");
+  };
 }
 
 function startLocationSharing() {

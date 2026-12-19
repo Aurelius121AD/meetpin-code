@@ -1026,3 +1026,127 @@ input {
   top: 124px !important;
   right: 12px !important;
 }
+
+/* ==========================================================================
+   PHOTO & 5-SECOND VIDEO SHARING
+   ========================================================================== */
+
+.btn-media {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--sky-200);
+  background: var(--sky-50);
+  color: var(--sky-700);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.btn-media:active {
+  background: var(--sky-100);
+}
+
+.msg-media-img {
+  display: block;
+  max-width: 240px;
+  max-height: 260px;
+  width: 100%;
+  border-radius: 12px;
+  object-fit: cover;
+  cursor: pointer;
+}
+
+.msg-media-video {
+  display: block;
+  max-width: 250px;
+  max-height: 280px;
+  width: 100%;
+  border-radius: 12px;
+  background: #0f172a;
+}
+
+.msg-bubble.media-bubble {
+  padding: 6px;
+}
+
+.media-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(12, 74, 110, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.media-modal-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--white);
+  border-radius: 22px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.media-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--sky-900);
+  font-size: 15px;
+}
+
+.video-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  background: #0f172a;
+  object-fit: cover;
+}
+
+.rec-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--sky-100);
+  overflow: hidden;
+}
+
+.rec-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--sky-400), var(--sky-600));
+  transition: width 0.1s linear;
+}
+
+.rec-timer-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sky-900);
+  text-align: center;
+}
+
+.media-modal-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.media-modal-actions .btn-primary,
+.media-modal-actions .btn-voice-leave {
+  flex: 1;
+  padding: 11px 12px;
+  border-radius: 12px;
+}
+
+.lightbox-img {
+  max-width: 94vw;
+  max-height: 88vh;
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+}
