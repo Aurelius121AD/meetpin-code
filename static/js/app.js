@@ -1,16 +1,35 @@
-import { MEETPIN_CONFIG } from "./config.js?v=1";
+import { MEETPIN_CONFIG } from "./config.js?v=4";
 import {
   createRoom,
   generatePeerId,
   generateRoomCode,
   getRoomMeta,
   joinMember,
+  leaveMember,
   sendMessage,
   setMeetingSpot,
   subscribeRoom,
   updateMember,
-} from "./room-service.js?v=1";
-import { VoiceCallManager } from "./voice-call.js?v=1";
+} from "./room-service.js?v=4";
+import { VoiceCallManager } from "./voice-call.js?v=4";
+
+function getCookie(name) {
+  const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+  return match ? decodeURIComponent(match[2]) : "";
+}
+
+function setCookie(name, value, days = 30) {
+  const expires = new Date(Date.now() + days * 864e5).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+}
+
+function getOrCreatePersistentPeerId() {
+  let id = getCookie("meetpin_peer_id") || localStorage.getItem("meetpin_peer_id");
+  if (!id) id = generatePeerId();
+  setCookie("meetpin_peer_id", id, 30);
+  localStorage.setItem("meetpin_peer_id", id);
+  return id;
+}
 
 const SATELLITE_STYLE = {
   version: 8,
@@ -54,7 +73,7 @@ const state = {
   durationHours: 4,
   roomCode: null,
   roomMeta: null,
-  myPeerId: generatePeerId(),
+  myPeerId: getOrCreatePersistentPeerId(),
   myName: "",
   members: {},
   meetingSpot: null,
@@ -68,6 +87,9 @@ const state = {
   lastGpsSent: 0,
   voiceManager: null,
   callStartedAt: null,
+  unsubRoom: null,
+  roomEventsBound: false,
+  tickerInterval: null,
 };
 
 const el = {
@@ -82,12 +104,22 @@ const el = {
   roomCodeDisplay: document.getElementById("roomCodeDisplay"),
   expiryCountdown: document.getElementById("expiryCountdown"),
   shareLinkBtn: document.getElementById("shareLinkBtn"),
+  leaveRoomMapBtn: document.getElementById("leaveRoomMapBtn"),
+  leaveRoomChatBtn: document.getElementById("leaveRoomChatBtn"),
   satToggleBtn: document.getElementById("satToggleBtn"),
   streetsToggleBtn: document.getElementById("streetsToggleBtn"),
   tilt3dBtn: document.getElementById("tilt3dBtn"),
+  fitAllBtn: document.getElementById("fitAllBtn"),
+  memberJumpRow: document.getElementById("memberJumpRow"),
   mapVoicePill: document.getElementById("mapVoicePill"),
   mapVoiceText: document.getElementById("mapVoiceText"),
+  placeSearchInput: document.getElementById("placeSearchInput"),
+  clearSearchBtn: document.getElementById("clearSearchBtn"),
+  searchResults: document.getElementById("searchResults"),
+  centerCrosshair: document.getElementById("centerCrosshair"),
   pinPickBanner: document.getElementById("pinPickBanner"),
+  pinPickTitle: document.getElementById("pinPickTitle"),
+  confirmPinBtn: document.getElementById("confirmPinBtn"),
   cancelPinPickBtn: document.getElementById("cancelPinPickBtn"),
 
   mapSheet: document.getElementById("mapSheet"),
@@ -124,17 +156,7 @@ const el = {
   remoteAudioContainer: document.getElementById("remoteAudioContainer"),
   toast: document.getElementById("toast"),
   photoBtn: document.getElementById("photoBtn"),
-  videoBtn: document.getElementById("videoBtn"),
   photoFileInput: document.getElementById("photoFileInput"),
-  videoFileInput: document.getElementById("videoFileInput"),
-  videoModal: document.getElementById("videoModal"),
-  closeVideoModalBtn: document.getElementById("closeVideoModalBtn"),
-  videoPreview: document.getElementById("videoPreview"),
-  recProgressBar: document.getElementById("recProgressBar"),
-  recTimerText: document.getElementById("recTimerText"),
-  startRecBtn: document.getElementById("startRecBtn"),
-  stopRecBtn: document.getElementById("stopRecBtn"),
-  pickVideoFileBtn: document.getElementById("pickVideoFileBtn"),
   photoLightbox: document.getElementById("photoLightbox"),
   lightboxImg: document.getElementById("lightboxImg"),
 };
@@ -142,28 +164,8 @@ const el = {
 let map = null;
 let meetingMarker = null;
 const memberMarkers = new Map();
-const mediaBlobUrlCache = new Map(); // msgKey -> blob: URL for reliable video playback
-
-function dataUrlToBlobUrl(cacheKey, dataUrl) {
-  if (mediaBlobUrlCache.has(cacheKey)) return mediaBlobUrlCache.get(cacheKey);
-  try {
-    const commaIdx = dataUrl.indexOf(",");
-    if (commaIdx === -1) return dataUrl;
-    const header = dataUrl.slice(0, commaIdx);
-    const base64 = dataUrl.slice(commaIdx + 1);
-    const mimeMatch = header.match(/^data:([^;,]+)/i);
-    const cleanMime = mimeMatch ? mimeMatch[1] : "video/webm";
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const blob = new Blob([bytes], { type: cleanMime });
-    const blobUrl = URL.createObjectURL(blob);
-    mediaBlobUrlCache.set(cacheKey, blobUrl);
-    return blobUrl;
-  } catch {
-    return dataUrl;
-  }
-}
+let pendingPinLabel = "Meeting Spot";
+let searchDebounceTimer = null;
 
 function showToast(text) {
   el.toast.textContent = text;
@@ -178,7 +180,7 @@ function showLobbyError(msg) {
 }
 
 function initLobby() {
-  const savedName = localStorage.getItem("meetpin_name");
+  const savedName = getCookie("meetpin_name") || localStorage.getItem("meetpin_name");
   if (savedName) el.displayNameInput.value = savedName;
 
   const params = new URLSearchParams(window.location.search);
@@ -240,7 +242,13 @@ function initLobby() {
 async function enterRoom(roomCode, name) {
   state.roomCode = roomCode;
   state.myName = name;
+  setCookie("meetpin_name", name, 30);
   localStorage.setItem("meetpin_name", name);
+  el.messagesList.innerHTML = "";
+  state.messages = {};
+  state.members = {};
+  state.meetingSpot = null;
+  state.lastSeenMsgCount = 0;
 
   // Update URL so sharing the browser link directly shares the room
   const newUrl = `${window.location.pathname}?room=${roomCode}`;
@@ -261,11 +269,15 @@ async function enterRoom(roomCode, name) {
     text: `${name} joined the meetup room`,
   });
 
-  initMap();
+  if (!map) initMap();
+  else setTimeout(() => map.resize(), 60);
   initVoiceManager();
-  bindRoomEvents();
+  if (!state.roomEventsBound) {
+    bindRoomEvents();
+    state.roomEventsBound = true;
+  }
 
-  await subscribeRoom(roomCode, {
+  state.unsubRoom = await subscribeRoom(roomCode, {
     onMeta: (meta) => {
       state.roomMeta = meta;
       updateExpiryTicker();
@@ -286,10 +298,64 @@ async function enterRoom(roomCode, name) {
     },
   });
 
-  setInterval(() => {
+  clearInterval(state.tickerInterval);
+  state.tickerInterval = setInterval(() => {
     updateExpiryTicker();
     updateCallTimer();
   }, 1000);
+}
+
+async function quitRoom() {
+  if (!state.roomCode) return;
+  const code = state.roomCode;
+  const name = state.myName;
+  state.roomCode = null;
+
+  try {
+    if (state.watchId !== null) {
+      navigator.geolocation.clearWatch(state.watchId);
+      state.watchId = null;
+    }
+    el.shareLocToggle.checked = false;
+    el.shareLocLabel.textContent = "Sharing Location: OFF";
+
+    if (state.voiceManager?.inCall) {
+      await state.voiceManager.leave();
+    }
+    if (state.unsubRoom) {
+      state.unsubRoom();
+      state.unsubRoom = null;
+    }
+    clearInterval(state.tickerInterval);
+
+    await sendMessage(code, {
+      type: "system",
+      senderId: state.myPeerId,
+      senderName: name,
+      text: `${name} quit this conversation`,
+    });
+    await leaveMember(code, state.myPeerId);
+  } catch (err) {
+    console.warn("Error while quitting room:", err);
+  }
+
+  // Clear markers & reset UI to Lobby
+  for (const item of memberMarkers.values()) item.marker.remove();
+  memberMarkers.clear();
+  if (meetingMarker) {
+    meetingMarker.remove();
+    meetingMarker = null;
+  }
+  el.messagesList.innerHTML = "";
+  window.history.replaceState({}, "", window.location.pathname);
+
+  el.createRoomBtn.disabled = false;
+  el.joinRoomBtn.disabled = false;
+  el.roomCodeInput.value = "";
+  el.roomApp.classList.add("hidden");
+  el.lobbyScreen.classList.remove("hidden");
+  switchTab("mapView");
+  showToast("You left the room");
 }
 
 function initMap() {
@@ -310,30 +376,120 @@ function initMap() {
     ensureLinesLayer();
     updateConnectionLines();
   });
+}
 
-  map.on("click", async (e) => {
-    if (!state.isPickingPin) return;
-    state.isPickingPin = false;
-    el.pinPickBanner.classList.add("hidden");
+function enterPinpointMode(suggestedLabel = "Meeting Spot") {
+  state.isPickingPin = true;
+  pendingPinLabel = suggestedLabel || "Meeting Spot";
+  el.pinPickTitle.textContent = `Pinpoint: ${pendingPinLabel}`;
+  el.centerCrosshair.classList.remove("hidden");
+  el.pinPickBanner.classList.remove("hidden");
+  el.mapSheet.classList.add("hidden");
+}
 
-    const { lng, lat } = e.lngLat;
-    const label = prompt("Name this Meeting Spot (e.g. Coffee Shop, SM Entrance):", "Meeting Spot") || "Meeting Spot";
-    await setMeetingSpot(state.roomCode, {
-      label: label.trim(),
-      lat,
-      lng,
-      setBy: state.myName,
-    });
-    await sendMessage(state.roomCode, {
-      type: "pin",
-      senderId: state.myPeerId,
-      senderName: state.myName,
-      text: `Meeting Spot pinned • ${label.trim()}`,
-      lat,
-      lng,
-    });
-    showToast(`Meeting Spot set: ${label.trim()}`);
+function exitPinpointMode() {
+  state.isPickingPin = false;
+  el.centerCrosshair.classList.add("hidden");
+  el.pinPickBanner.classList.add("hidden");
+  el.mapSheet.classList.remove("hidden");
+}
+
+async function confirmPinpointSpot() {
+  if (!map) return;
+  const center = map.getCenter();
+  const lat = center.lat;
+  const lng = center.lng;
+  const label = prompt("Confirm Meeting Spot name:", pendingPinLabel) || pendingPinLabel;
+  exitPinpointMode();
+
+  await setMeetingSpot(state.roomCode, {
+    label: label.trim(),
+    lat,
+    lng,
+    setBy: state.myName,
   });
+  await sendMessage(state.roomCode, {
+    type: "pin",
+    senderId: state.myPeerId,
+    senderName: state.myName,
+    text: `Meeting Spot pinned • ${label.trim()}`,
+    lat,
+    lng,
+  });
+  showToast(`Meeting Spot set: ${label.trim()}`);
+}
+
+async function searchPlacesFree(query) {
+  const q = query.trim();
+  if (q.length < 2) {
+    el.searchResults.classList.add("hidden");
+    return;
+  }
+
+  const center = map ? map.getCenter() : { lat: 15.135, lng: 120.585 };
+  let items = [];
+
+  try {
+    // 100% Free Photon OpenStreetMap Geocoder (no API key), biased to current map center
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${center.lat}&lon=${center.lng}&limit=6`;
+    const res = await fetch(url);
+    const data = await res.json();
+    items = (data.features || []).map((f) => {
+      const p = f.properties || {};
+      const title = p.name || p.street || q;
+      const subParts = [p.street, p.district, p.city || p.county, p.state].filter(Boolean);
+      return {
+        title,
+        subtitle: subParts.join(", ") || "Philippines",
+        lng: f.geometry.coordinates[0],
+        lat: f.geometry.coordinates[1],
+      };
+    });
+  } catch {
+    items = [];
+  }
+
+  // Fallback to Nominatim if Photon returned nothing
+  if (items.length === 0) {
+    try {
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ph&q=${encodeURIComponent(q)}`;
+      const res = await fetch(nomUrl);
+      const data = await res.json();
+      items = (data || []).map((d) => ({
+        title: d.display_name.split(",")[0],
+        subtitle: d.display_name.split(",").slice(1, 4).join(",").trim(),
+        lng: Number(d.lon),
+        lat: Number(d.lat),
+      }));
+    } catch {}
+  }
+
+  el.searchResults.innerHTML = "";
+  if (items.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "search-item";
+    empty.innerHTML = `<span class="search-item-title">No places found for "${q}"</span><span class="search-item-sub">Try adding city name (e.g. Jollibee Angeles)</span>`;
+    el.searchResults.appendChild(empty);
+  } else {
+    for (const item of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-item";
+      btn.innerHTML = `<span class="search-item-title">${item.title}</span><span class="search-item-sub">${item.subtitle}</span>`;
+      btn.addEventListener("click", () => {
+        el.searchResults.classList.add("hidden");
+        el.placeSearchInput.value = item.title;
+        el.clearSearchBtn.classList.remove("hidden");
+        if (map) {
+          map.flyTo({ center: [item.lng, item.lat], zoom: 17.5, pitch: state.is3D ? 50 : 0, duration: 900 });
+        }
+        // Enter pinpoint mode so user can freely drag to the exact spot (e.g. right in front of Jollibee)
+        enterPinpointMode(item.title);
+      });
+      el.searchResults.appendChild(btn);
+    }
+  }
+  el.searchResults.classList.remove("hidden");
 }
 
 function ensureLinesLayer() {
@@ -458,7 +614,75 @@ function renderMembersOnMap() {
     }
   }
 
+  renderMemberJumpChips(list);
   updateConnectionLines();
+}
+
+function renderMemberJumpChips(membersList) {
+  if (!el.memberJumpRow) return;
+  el.memberJumpRow.innerHTML = "";
+
+  // Meeting Spot quick-jump chip
+  if (state.meetingSpot) {
+    const spotBtn = document.createElement("button");
+    spotBtn.type = "button";
+    spotBtn.className = "jump-chip";
+    spotBtn.innerHTML = `<span class="jump-dot" style="background:#0ea5e9"></span>📍 ${state.meetingSpot.label}`;
+    spotBtn.addEventListener("click", () => {
+      if (map) {
+        map.flyTo({
+          center: [state.meetingSpot.lng, state.meetingSpot.lat],
+          zoom: 17,
+          pitch: state.is3D ? 55 : 0,
+          duration: 750,
+        });
+      }
+    });
+    el.memberJumpRow.appendChild(spotBtn);
+  }
+
+  // Clickable chips for every live member sharing location
+  for (const m of membersList) {
+    if (!m || !m.sharing || typeof m.lat !== "number" || typeof m.lng !== "number") continue;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "jump-chip";
+    const label = m.id === state.myPeerId ? "You" : m.name;
+    btn.innerHTML = `<span class="jump-dot" style="background:${m.color || "#0ea5e9"}"></span>${label}`;
+    btn.addEventListener("click", () => {
+      if (map) {
+        map.flyTo({
+          center: [m.lng, m.lat],
+          zoom: 17,
+          pitch: state.is3D ? 55 : 0,
+          duration: 750,
+        });
+      }
+    });
+    el.memberJumpRow.appendChild(btn);
+  }
+}
+
+function fitAllOnMap() {
+  if (!map) return;
+  const pts = [];
+  if (state.meetingSpot) pts.push([state.meetingSpot.lng, state.meetingSpot.lat]);
+  for (const m of Object.values(state.members)) {
+    if (m && m.sharing && typeof m.lat === "number" && typeof m.lng === "number") {
+      pts.push([m.lng, m.lat]);
+    }
+  }
+  if (pts.length === 0) {
+    map.flyTo({ center: MEETPIN_CONFIG.defaultCenter, zoom: 14, pitch: state.is3D ? 52 : 0, duration: 700 });
+    return;
+  }
+  if (pts.length === 1) {
+    map.flyTo({ center: pts[0], zoom: 16.5, pitch: state.is3D ? 55 : 0, duration: 750 });
+    return;
+  }
+  const bounds = new maplibregl.LngLatBounds(pts[0], pts[0]);
+  pts.forEach((p) => bounds.extend(p));
+  map.fitBounds(bounds, { padding: { top: 170, bottom: 230, left: 60, right: 60 }, maxZoom: 16.5, duration: 800 });
 }
 
 function renderMessages() {
@@ -516,22 +740,6 @@ function renderMessages() {
         el.photoLightbox.classList.remove("hidden");
       });
       bubble.appendChild(img);
-    } else if (msg.type === "video" && msg.mediaUrl) {
-      bubble.className = "msg-bubble media-bubble";
-      const vid = document.createElement("video");
-      vid.className = "msg-media-video";
-      vid.src = dataUrlToBlobUrl(msgKey, msg.mediaUrl);
-      vid.controls = true;
-      vid.playsInline = true;
-      vid.setAttribute("playsinline", "");
-      vid.preload = "auto";
-      vid.onerror = () => {
-        const note = document.createElement("div");
-        note.style.cssText = "font-size:11px;padding:6px 8px;color:#fff;";
-        note.textContent = "Video format not supported on this browser";
-        bubble.appendChild(note);
-      };
-      bubble.appendChild(vid);
     } else {
       bubble.className = "msg-bubble";
       bubble.textContent = msg.text;
@@ -642,7 +850,28 @@ function bindRoomEvents() {
 
   el.shareLinkBtn.addEventListener("click", shareRoomLink);
   el.chatShareBtn.addEventListener("click", shareRoomLink);
+  el.leaveRoomMapBtn.addEventListener("click", quitRoom);
+  el.leaveRoomChatBtn.addEventListener("click", quitRoom);
   el.mapVoicePill.addEventListener("click", () => switchTab("callView"));
+
+  // Free Place Search (Jollibee, McDonald's, SM, etc.)
+  el.placeSearchInput.addEventListener("input", (e) => {
+    const val = e.target.value;
+    el.clearSearchBtn.classList.toggle("hidden", !val);
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => searchPlacesFree(val), 280);
+  });
+
+  el.clearSearchBtn.addEventListener("click", () => {
+    el.placeSearchInput.value = "";
+    el.clearSearchBtn.classList.add("hidden");
+    el.searchResults.classList.add("hidden");
+  });
+
+  // Set Meeting Pin (Grab-style free pinpoint crosshair)
+  el.setPinBtn.addEventListener("click", () => enterPinpointMode(state.meetingSpot?.label || "Meeting Spot"));
+  el.confirmPinBtn.addEventListener("click", confirmPinpointSpot);
+  el.cancelPinPickBtn.addEventListener("click", exitPinpointMode);
 
   // Map Style & 3D controls
   el.satToggleBtn.addEventListener("click", () => {
@@ -667,15 +896,7 @@ function bindRoomEvents() {
     map.easeTo({ pitch: state.is3D ? 52 : 0, bearing: state.is3D ? -10 : 0, duration: 450 });
   });
 
-  // Set Meeting Pin
-  el.setPinBtn.addEventListener("click", () => {
-    state.isPickingPin = true;
-    el.pinPickBanner.classList.remove("hidden");
-  });
-  el.cancelPinPickBtn.addEventListener("click", () => {
-    state.isPickingPin = false;
-    el.pinPickBanner.classList.add("hidden");
-  });
+  el.fitAllBtn.addEventListener("click", fitAllOnMap);
 
   // 60fps Map Sheet Collapse
   const setCollapsed = (c) => {
@@ -738,26 +959,11 @@ function bindRoomEvents() {
   el.leaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
   el.chatLeaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
 
-  // Photo & 5-Second Video Sharing
+  // Photo Sharing (5s video removed per user request)
   el.photoBtn.addEventListener("click", () => el.photoFileInput.click());
   el.photoFileInput.addEventListener("change", handlePhotoUpload);
   el.photoLightbox.addEventListener("click", () => el.photoLightbox.classList.add("hidden"));
-
-  el.videoBtn.addEventListener("click", openVideoRecorderModal);
-  el.closeVideoModalBtn.addEventListener("click", closeVideoRecorderModal);
-  el.startRecBtn.addEventListener("click", startShortVideoRecording);
-  el.stopRecBtn.addEventListener("click", stopShortVideoRecording);
-  el.pickVideoFileBtn.addEventListener("click", () => el.videoFileInput.click());
-  el.videoFileInput.addEventListener("change", handleVideoFileUpload);
 }
-
-const MAX_VIDEO_SECONDS = 5;
-const MAX_VIDEO_BYTES = 2.8 * 1024 * 1024;
-let recStream = null;
-let mediaRecorder = null;
-let recChunks = [];
-let recInterval = null;
-let recStartMs = 0;
 
 function compressImageToDataUrl(file, maxDim = 960, quality = 0.72) {
   return new Promise((resolve, reject) => {
@@ -785,15 +991,6 @@ function compressImageToDataUrl(file, maxDim = 960, quality = 0.72) {
   });
 }
 
-function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error("Failed to read media"));
-    reader.readAsDataURL(blob);
-  });
-}
-
 async function handlePhotoUpload(e) {
   const file = e.target.files?.[0];
   e.target.value = "";
@@ -811,152 +1008,6 @@ async function handlePhotoUpload(e) {
   } catch (err) {
     showToast(err.message || "Could not send photo");
   }
-}
-
-async function openVideoRecorderModal() {
-  el.videoModal.classList.remove("hidden");
-  el.recProgressBar.style.width = "0%";
-  el.recTimerText.textContent = "0.0s / 5.0s";
-  el.startRecBtn.classList.remove("hidden");
-  el.stopRecBtn.classList.add("hidden");
-
-  try {
-    recStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: true,
-    });
-    el.videoPreview.srcObject = recStream;
-  } catch {
-    showToast("Camera unavailable — you can still tap Upload File (5s max)");
-  }
-}
-
-function closeVideoRecorderModal() {
-  clearInterval(recInterval);
-  if (mediaRecorder && mediaRecorder.state === "recording") {
-    mediaRecorder.onstop = null;
-    mediaRecorder.stop();
-  }
-  if (recStream) {
-    recStream.getTracks().forEach((t) => t.stop());
-    recStream = null;
-  }
-  el.videoPreview.srcObject = null;
-  el.videoModal.classList.add("hidden");
-}
-
-function startShortVideoRecording() {
-  if (!recStream) {
-    showToast("Camera not ready — tap Upload File instead");
-    return;
-  }
-  recChunks = [];
-  // Prefer MP4 first for universal playback (iOS Safari + Android + Desktop), fallback to WebM
-  const preferredMimes = [
-    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-    "video/mp4",
-    "video/webm;codecs=vp8,opus",
-    "video/webm",
-  ];
-  const mimeType = preferredMimes.find((m) => MediaRecorder.isTypeSupported(m)) || "";
-
-  mediaRecorder = new MediaRecorder(recStream, {
-    ...(mimeType ? { mimeType } : {}),
-    videoBitsPerSecond: 450000,
-    audioBitsPerSecond: 64000,
-  });
-
-  mediaRecorder.ondataavailable = (ev) => {
-    if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
-  };
-
-  mediaRecorder.onstop = async () => {
-    clearInterval(recInterval);
-    const cleanType = (mediaRecorder.mimeType || "video/webm").split(";")[0];
-    const blob = new Blob(recChunks, { type: cleanType });
-    closeVideoRecorderModal();
-    if (blob.size > MAX_VIDEO_BYTES) {
-      showToast("Video too large — try a shorter clip");
-      return;
-    }
-    try {
-      showToast("Sending 5s video...");
-      const dataUrl = await blobToDataUrl(blob);
-      await sendMessage(state.roomCode, {
-        type: "video",
-        senderId: state.myPeerId,
-        senderName: state.myName,
-        mediaUrl: dataUrl,
-        text: "Sent a 5s video",
-      });
-    } catch {
-      showToast("Could not send video");
-    }
-  };
-
-  recStartMs = Date.now();
-  el.startRecBtn.classList.add("hidden");
-  el.stopRecBtn.classList.remove("hidden");
-  mediaRecorder.start(250);
-
-  recInterval = setInterval(() => {
-    const elapsed = (Date.now() - recStartMs) / 1000;
-    const clamped = Math.min(MAX_VIDEO_SECONDS, elapsed);
-    el.recProgressBar.style.width = `${(clamped / MAX_VIDEO_SECONDS) * 100}%`;
-    el.recTimerText.textContent = `${clamped.toFixed(1)}s / 5.0s`;
-    if (elapsed >= MAX_VIDEO_SECONDS) {
-      stopShortVideoRecording();
-    }
-  }, 100);
-}
-
-function stopShortVideoRecording() {
-  if (mediaRecorder && mediaRecorder.state === "recording") {
-    mediaRecorder.stop();
-  }
-}
-
-async function handleVideoFileUpload(e) {
-  const file = e.target.files?.[0];
-  e.target.value = "";
-  if (!file) return;
-
-  // Enforce strict 5-second video duration limit
-  const tempUrl = URL.createObjectURL(file);
-  const probe = document.createElement("video");
-  probe.preload = "metadata";
-  probe.src = tempUrl;
-
-  probe.onloadedmetadata = async () => {
-    URL.revokeObjectURL(tempUrl);
-    if (probe.duration > MAX_VIDEO_SECONDS + 0.5) {
-      showToast(`Video is ${probe.duration.toFixed(1)}s — limited to 5 seconds max!`);
-      return;
-    }
-    if (file.size > MAX_VIDEO_BYTES) {
-      showToast("Video file is too large (max ~2.8 MB). Use the 5s Record button!");
-      return;
-    }
-    closeVideoRecorderModal();
-    try {
-      showToast("Sending short video...");
-      const dataUrl = await blobToDataUrl(file);
-      await sendMessage(state.roomCode, {
-        type: "video",
-        senderId: state.myPeerId,
-        senderName: state.myName,
-        mediaUrl: dataUrl,
-        text: "Sent a short video",
-      });
-    } catch {
-      showToast("Could not send video");
-    }
-  };
-
-  probe.onerror = () => {
-    URL.revokeObjectURL(tempUrl);
-    showToast("Unsupported video format");
-  };
 }
 
 function startLocationSharing() {

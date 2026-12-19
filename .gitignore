@@ -1,2 +1,5 @@
 graphify-out/
 *.pdf
+.vercel/
+
+.vercel

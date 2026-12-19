@@ -79,6 +79,12 @@ export async function updateMember(roomCode, peerId, patch) {
   await mod.update(memberRef, { ...patch, updatedAt: Date.now() });
 }
 
+export async function leaveMember(roomCode, peerId) {
+  const { db, mod } = await ensureDb();
+  const memberRef = mod.ref(db, `${MEETPIN_CONFIG.rootPath}/${roomCode}/members/${peerId}`);
+  await mod.remove(memberRef);
+}
+
 export async function setMeetingSpot(roomCode, spot) {
   const { db, mod } = await ensureDb();
   const spotRef = mod.ref(db, `${MEETPIN_CONFIG.rootPath}/${roomCode}/meetingSpot`);
