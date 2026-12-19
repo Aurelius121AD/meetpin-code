@@ -24,12 +24,26 @@ function setCookie(name, value, days = 30) {
   document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
 }
 
+function deleteCookie(name) {
+  document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; SameSite=Lax`;
+}
+
+let cookiesAllowed = getCookie("meetpin_cookie_consent") === "allow";
+
 function getOrCreatePersistentPeerId() {
-  let id = getCookie("meetpin_peer_id") || localStorage.getItem("meetpin_peer_id");
-  if (!id) id = generatePeerId();
-  setCookie("meetpin_peer_id", id, 30);
-  localStorage.setItem("meetpin_peer_id", id);
-  return id;
+  if (cookiesAllowed) {
+    let id = getCookie("meetpin_peer_id") || localStorage.getItem("meetpin_peer_id");
+    if (!id) id = generatePeerId();
+    setCookie("meetpin_peer_id", id, 30);
+    localStorage.setItem("meetpin_peer_id", id);
+    return id;
+  }
+  let sessionId = sessionStorage.getItem("meetpin_peer_id");
+  if (!sessionId) {
+    sessionId = generatePeerId();
+    sessionStorage.setItem("meetpin_peer_id", sessionId);
+  }
+  return sessionId;
 }
 
 const SATELLITE_STYLE = {
@@ -91,6 +105,7 @@ const state = {
   unsubRoom: null,
   roomEventsBound: false,
   tickerInterval: null,
+  myCoords: null,
 };
 
 const el = {
@@ -110,6 +125,7 @@ const el = {
   satToggleBtn: document.getElementById("satToggleBtn"),
   streetsToggleBtn: document.getElementById("streetsToggleBtn"),
   tilt3dBtn: document.getElementById("tilt3dBtn"),
+  myLocBtn: document.getElementById("myLocBtn"),
   fitAllBtn: document.getElementById("fitAllBtn"),
   memberJumpRow: document.getElementById("memberJumpRow"),
   mapVoicePill: document.getElementById("mapVoicePill"),
@@ -162,10 +178,14 @@ const el = {
   lightboxImg: document.getElementById("lightboxImg"),
   maintenanceOverlay: document.getElementById("maintenanceOverlay"),
   maintenanceMsg: document.getElementById("maintenanceMsg"),
+  cookieBanner: document.getElementById("cookieBanner"),
+  cookieAllowBtn: document.getElementById("cookieAllowBtn"),
+  cookieDeclineBtn: document.getElementById("cookieDeclineBtn"),
 };
 
 let map = null;
 let meetingMarker = null;
+let myLocalMarker = null;
 const memberMarkers = new Map();
 let pendingPinLabel = "Meeting Spot";
 let searchDebounceTimer = null;
@@ -182,8 +202,42 @@ function showLobbyError(msg) {
   el.lobbyError.classList.remove("hidden");
 }
 
+function initCookieConsent() {
+  const existing = getCookie("meetpin_cookie_consent") || sessionStorage.getItem("meetpin_cookie_choice");
+  if (!existing && el.cookieBanner) {
+    el.cookieBanner.classList.remove("hidden");
+  }
+
+  el.cookieAllowBtn?.addEventListener("click", () => {
+    cookiesAllowed = true;
+    setCookie("meetpin_cookie_consent", "allow", 365);
+    setCookie("meetpin_peer_id", state.myPeerId, 30);
+    localStorage.setItem("meetpin_peer_id", state.myPeerId);
+    const currentName = state.myName || el.displayNameInput.value.trim();
+    if (currentName) {
+      setCookie("meetpin_name", currentName, 30);
+      localStorage.setItem("meetpin_name", currentName);
+    }
+    el.cookieBanner.classList.add("hidden");
+    showToast("Cookies enabled");
+  });
+
+  el.cookieDeclineBtn?.addEventListener("click", () => {
+    cookiesAllowed = false;
+    sessionStorage.setItem("meetpin_cookie_choice", "decline");
+    deleteCookie("meetpin_cookie_consent");
+    deleteCookie("meetpin_name");
+    deleteCookie("meetpin_peer_id");
+    localStorage.removeItem("meetpin_name");
+    localStorage.removeItem("meetpin_peer_id");
+    el.cookieBanner.classList.add("hidden");
+    showToast("Cookies declined (session only)");
+  });
+}
+
 function initLobby() {
-  const savedName = getCookie("meetpin_name") || localStorage.getItem("meetpin_name");
+  initCookieConsent();
+  const savedName = cookiesAllowed ? (getCookie("meetpin_name") || localStorage.getItem("meetpin_name")) : "";
   if (savedName) el.displayNameInput.value = savedName;
 
   const params = new URLSearchParams(window.location.search);
@@ -245,8 +299,12 @@ function initLobby() {
 async function enterRoom(roomCode, name) {
   state.roomCode = roomCode;
   state.myName = name;
-  setCookie("meetpin_name", name, 30);
-  localStorage.setItem("meetpin_name", name);
+  if (cookiesAllowed) {
+    setCookie("meetpin_name", name, 30);
+    setCookie("meetpin_peer_id", state.myPeerId, 30);
+    localStorage.setItem("meetpin_name", name);
+    localStorage.setItem("meetpin_peer_id", state.myPeerId);
+  }
   el.messagesList.innerHTML = "";
   state.messages = {};
   state.members = {};
@@ -379,6 +437,36 @@ function initMap() {
     ensureLinesLayer();
     updateConnectionLines();
   });
+
+  locateMeLocally(true);
+}
+
+function renderMyLocalDot(lat, lng) {
+  state.myCoords = { lat, lng };
+  if (!map) return;
+  if (!myLocalMarker) {
+    const dot = document.createElement("div");
+    dot.style.cssText =
+      "width:18px;height:18px;border-radius:50%;background:#0ea5e9;border:3px solid #ffffff;box-shadow:0 0 0 7px rgba(14,165,233,0.28),0 2px 8px rgba(0,0,0,0.3);";
+    myLocalMarker = new maplibregl.Marker({ element: dot }).setLngLat([lng, lat]).addTo(map);
+  } else {
+    myLocalMarker.setLngLat([lng, lat]);
+  }
+}
+
+function locateMeLocally(flyToMe = true) {
+  if (!("geolocation" in navigator)) return;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude: lat, longitude: lng } = pos.coords;
+      renderMyLocalDot(lat, lng);
+      if (flyToMe && map) {
+        map.flyTo({ center: [lng, lat], zoom: 16, pitch: state.is3D ? 55 : 0, duration: 850 });
+      }
+    },
+    () => {},
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
+  );
 }
 
 function enterPinpointMode(suggestedLabel = "Meeting Spot") {
@@ -429,23 +517,33 @@ async function searchPlacesFree(query) {
     return;
   }
 
-  const center = map ? map.getCenter() : { lat: 15.135, lng: 120.585 };
+  const refCoords = state.myCoords
+    ? state.myCoords
+    : map
+    ? { lat: map.getCenter().lat, lng: map.getCenter().lng }
+    : { lat: 15.135, lng: 120.585 };
   let items = [];
 
   try {
-    // 100% Free Photon OpenStreetMap Geocoder (no API key), biased to current map center
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${center.lat}&lon=${center.lng}&limit=6`;
+    // 100% Free Photon OpenStreetMap Geocoder biased toward user's live location
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${refCoords.lat}&lon=${refCoords.lng}&limit=10`;
     const res = await fetch(url);
     const data = await res.json();
     items = (data.features || []).map((f) => {
       const p = f.properties || {};
       const title = p.name || p.street || q;
       const subParts = [p.street, p.district, p.city || p.county, p.state].filter(Boolean);
+      const lng = f.geometry.coordinates[0];
+      const lat = f.geometry.coordinates[1];
+      const distKm = turf.distance(turf.point([refCoords.lng, refCoords.lat]), turf.point([lng, lat]), {
+        units: "kilometers",
+      });
       return {
         title,
         subtitle: subParts.join(", ") || "Philippines",
-        lng: f.geometry.coordinates[0],
-        lat: f.geometry.coordinates[1],
+        lng,
+        lat,
+        distKm,
       };
     });
   } catch {
@@ -455,17 +553,29 @@ async function searchPlacesFree(query) {
   // Fallback to Nominatim if Photon returned nothing
   if (items.length === 0) {
     try {
-      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ph&q=${encodeURIComponent(q)}`;
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=ph&q=${encodeURIComponent(q)}`;
       const res = await fetch(nomUrl);
       const data = await res.json();
-      items = (data || []).map((d) => ({
-        title: d.display_name.split(",")[0],
-        subtitle: d.display_name.split(",").slice(1, 4).join(",").trim(),
-        lng: Number(d.lon),
-        lat: Number(d.lat),
-      }));
+      items = (data || []).map((d) => {
+        const lng = Number(d.lon);
+        const lat = Number(d.lat);
+        const distKm = turf.distance(turf.point([refCoords.lng, refCoords.lat]), turf.point([lng, lat]), {
+          units: "kilometers",
+        });
+        return {
+          title: d.display_name.split(",")[0],
+          subtitle: d.display_name.split(",").slice(1, 4).join(",").trim(),
+          lng,
+          lat,
+          distKm,
+        };
+      });
     } catch {}
   }
+
+  // Sort strictly from nearest to farthest from user's location
+  items.sort((a, b) => a.distKm - b.distKm);
+  items = items.slice(0, 6);
 
   el.searchResults.innerHTML = "";
   if (items.length === 0) {
@@ -475,10 +585,11 @@ async function searchPlacesFree(query) {
     el.searchResults.appendChild(empty);
   } else {
     for (const item of items) {
+      const distLabel = item.distKm < 1 ? `${Math.round(item.distKm * 1000)} m` : `${item.distKm.toFixed(1)} km`;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "search-item";
-      btn.innerHTML = `<span class="search-item-title">${item.title}</span><span class="search-item-sub">${item.subtitle}</span>`;
+      btn.innerHTML = `<span class="search-item-title">${item.title} <span style="color:#0284c7;font-size:11px;font-weight:800;">• ${distLabel}</span></span><span class="search-item-sub">${item.subtitle}</span>`;
       btn.addEventListener("click", () => {
         el.searchResults.classList.add("hidden");
         el.placeSearchInput.value = item.title;
@@ -899,6 +1010,18 @@ function bindRoomEvents() {
     map.easeTo({ pitch: state.is3D ? 52 : 0, bearing: state.is3D ? -10 : 0, duration: 450 });
   });
 
+  el.myLocBtn.addEventListener("click", () => {
+    if (state.myCoords && map) {
+      map.flyTo({
+        center: [state.myCoords.lng, state.myCoords.lat],
+        zoom: 17,
+        pitch: state.is3D ? 55 : 0,
+        duration: 750,
+      });
+    } else {
+      locateMeLocally(true);
+    }
+  });
   el.fitAllBtn.addEventListener("click", fitAllOnMap);
 
   // 60fps Map Sheet Collapse
@@ -1026,6 +1149,7 @@ function startLocationSharing() {
     async (pos) => {
       const now = Date.now();
       const { latitude: lat, longitude: lng } = pos.coords;
+      renderMyLocalDot(lat, lng);
       if (firstFix && map) {
         firstFix = false;
         map.flyTo({ center: [lng, lat], zoom: 16, pitch: state.is3D ? 55 : 0, duration: 850 });

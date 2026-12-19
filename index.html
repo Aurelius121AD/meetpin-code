@@ -17,7 +17,7 @@
   <!-- Turf.js (Distance & ETA math) -->
   <script src="https://unpkg.com/@turf/turf@7/turf.min.js"></script>
 
-  <link rel="stylesheet" href="./static/css/styles.css?v=5" />
+  <link rel="stylesheet" href="./static/css/styles.css?v=6" />
 </head>
 <body>
   <!-- =====================================================================
@@ -91,6 +91,7 @@
         <button id="satToggleBtn" class="pill-btn active" type="button">Satellite</button>
         <button id="streetsToggleBtn" class="pill-btn" type="button">3D Streets</button>
         <button id="tilt3dBtn" class="pill-btn active" type="button">3D</button>
+        <button id="myLocBtn" class="pill-btn" type="button" title="Center map on my current GPS location">My Location</button>
         <button id="fitAllBtn" class="pill-btn" type="button" title="Auto-zoom to fit everyone and Meeting Spot">Fit All</button>
         <button id="mapVoicePill" class="pill-btn voice-pill" type="button">
           <span class="voice-dot"></span>
@@ -284,9 +285,20 @@
     </div>
   </div>
 
+  <!-- Cookie Consent Banner (Allow / Decline) -->
+  <div id="cookieBanner" class="cookie-banner hidden" role="dialog" aria-label="Cookie preferences">
+    <div class="cookie-text">
+      <strong>Cookies</strong> — Allow MeetPin to save your username and prevent duplicate users when rejoining?
+    </div>
+    <div class="cookie-actions">
+      <button id="cookieDeclineBtn" class="btn-ghost-sky" type="button">Decline</button>
+      <button id="cookieAllowBtn" class="btn-sky-sm" type="button">Allow</button>
+    </div>
+  </div>
+
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./static/js/app.js?v=5"></script>
+  <script type="module" src="./static/js/app.js?v=6"></script>
 </body>
 </html>
