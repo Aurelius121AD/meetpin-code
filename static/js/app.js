@@ -105,6 +105,8 @@ const el = {
   roomCodeDisplay: document.getElementById("roomCodeDisplay"),
   expiryCountdown: document.getElementById("expiryCountdown"),
   shareLinkBtn: document.getElementById("shareLinkBtn"),
+  copyCodeMapBtn: document.getElementById("copyCodeMapBtn"),
+  copyCodeChatBtn: document.getElementById("copyCodeChatBtn"),
   leaveRoomMapBtn: document.getElementById("leaveRoomMapBtn"),
   leaveRoomChatBtn: document.getElementById("leaveRoomChatBtn"),
   satToggleBtn: document.getElementById("satToggleBtn"),
@@ -970,6 +972,16 @@ function switchTab(tabId) {
   }
 }
 
+async function copyRoomCodeOnly() {
+  if (!state.roomCode) return;
+  try {
+    await navigator.clipboard.writeText(state.roomCode);
+    showToast(`Code copied: ${state.roomCode}`);
+  } catch {
+    showToast(`Room code: ${state.roomCode}`);
+  }
+}
+
 async function shareRoomLink() {
   const url = `${window.location.origin}${window.location.pathname}?room=${state.roomCode}`;
   if (navigator.share) {
@@ -989,6 +1001,9 @@ function bindRoomEvents() {
 
   el.shareLinkBtn.addEventListener("click", shareRoomLink);
   el.chatShareBtn.addEventListener("click", shareRoomLink);
+  el.copyCodeMapBtn?.addEventListener("click", copyRoomCodeOnly);
+  el.copyCodeChatBtn?.addEventListener("click", copyRoomCodeOnly);
+  el.roomCodeDisplay?.addEventListener("click", copyRoomCodeOnly);
   el.leaveRoomMapBtn.addEventListener("click", quitRoom);
   el.leaveRoomChatBtn.addEventListener("click", quitRoom);
   el.mapVoicePill.addEventListener("click", () => switchTab("callView"));
