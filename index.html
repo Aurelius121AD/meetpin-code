@@ -17,7 +17,7 @@
   <!-- Turf.js (Distance & ETA math) -->
   <script src="https://unpkg.com/@turf/turf@7/turf.min.js"></script>
 
-  <link rel="stylesheet" href="./static/css/styles.css?v=7" />
+  <link rel="stylesheet" href="./static/css/styles.css?v=9" />
 </head>
 <body>
   <!-- =====================================================================
@@ -136,6 +136,22 @@
 
       <!-- Full-Screen 3D Map -->
       <div id="map" class="map-canvas"></div>
+
+      <!-- Google Maps-Style Bottom-Left 360° Street View Preview Card -->
+      <div id="streetViewCard" class="sv-card hidden" role="region" aria-label="360 Street View preview">
+        <button id="svCloseBtn" class="sv-close" type="button" aria-label="Close Street View preview">✕</button>
+        <a id="svOpenLink" class="sv-thumb-link" href="#" target="_blank" rel="noopener noreferrer">
+          <img id="svThumbImg" class="sv-thumb" alt="Location preview" />
+          <span class="sv-badge">360° Street View</span>
+        </a>
+        <div class="sv-footer">
+          <span id="svTitle" class="sv-title">Tap for 360°</span>
+          <div class="sv-btns">
+            <a id="svDirLink" class="sv-orbit-btn" href="#" target="_blank" rel="noopener noreferrer">Dir</a>
+            <button id="svOrbitBtn" class="sv-orbit-btn" type="button">3D</button>
+          </div>
+        </div>
+      </div>
 
       <!-- Collapsible Bottom Map Control Card (Pure GPU 60fps translate3d) -->
       <div id="mapSheet" class="map-sheet">
@@ -313,6 +329,6 @@
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./static/js/app.js?v=8"></script>
+  <script type="module" src="./static/js/app.js?v=9"></script>
 </body>
 </html>

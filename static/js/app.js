@@ -170,6 +170,13 @@ const el = {
   prefsPrompt: document.getElementById("prefsPrompt"),
   prefsAllowBtn: document.getElementById("prefsAllowBtn"),
   prefsDeclineBtn: document.getElementById("prefsDeclineBtn"),
+  streetViewCard: document.getElementById("streetViewCard"),
+  svCloseBtn: document.getElementById("svCloseBtn"),
+  svOpenLink: document.getElementById("svOpenLink"),
+  svDirLink: document.getElementById("svDirLink"),
+  svThumbImg: document.getElementById("svThumbImg"),
+  svTitle: document.getElementById("svTitle"),
+  svOrbitBtn: document.getElementById("svOrbitBtn"),
 };
 
 let map = null;
@@ -427,7 +434,35 @@ function initMap() {
     updateConnectionLines();
   });
 
+  // Tap any spot on the map to pop up the bottom-left 360° Street View preview card
+  map.on("click", (e) => {
+    if (state.isPickingPin) return;
+    showStreetViewCard(e.lngLat.lat, e.lngLat.lng, "Selected Spot");
+  });
+
   locateMeLocally(true);
+}
+
+let svCoords = null;
+
+function latLngToTile(lat, lng, zoom) {
+  const n = Math.pow(2, zoom);
+  const x = Math.floor(((lng + 180) / 360) * n);
+  const latRad = (lat * Math.PI) / 180;
+  const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+  return { x, y };
+}
+
+function showStreetViewCard(lat, lng, title = "Selected Spot") {
+  svCoords = { lat, lng };
+  const tile = latLngToTile(lat, lng, 19);
+  el.svThumbImg.src = `https://mt1.google.com/vt/lyrs=y&x=${tile.x}&y=${tile.y}&z=19&scale=2`;
+  el.svOpenLink.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lng.toFixed(6)}`;
+  if (el.svDirLink) {
+    el.svDirLink.href = `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`;
+  }
+  el.svTitle.textContent = title;
+  el.streetViewCard.classList.remove("hidden");
 }
 
 function renderMyLocalDot(lat, lng) {
@@ -586,6 +621,7 @@ async function searchPlacesFree(query) {
         if (map) {
           map.flyTo({ center: [item.lng, item.lat], zoom: 17.5, pitch: state.is3D ? 50 : 0, duration: 900 });
         }
+        showStreetViewCard(item.lat, item.lng, item.title);
         // Enter pinpoint mode so user can freely drag to the exact spot (e.g. right in front of Jollibee)
         enterPinpointMode(item.title);
       });
@@ -1073,6 +1109,19 @@ function bindRoomEvents() {
   el.chatMuteBtn.addEventListener("click", () => state.voiceManager.toggleMute());
   el.leaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
   el.chatLeaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
+
+  // Bottom-left 360° Street View preview controls
+  el.svCloseBtn?.addEventListener("click", () => el.streetViewCard.classList.add("hidden"));
+  el.svOrbitBtn?.addEventListener("click", () => {
+    if (!svCoords || !map) return;
+    map.flyTo({
+      center: [svCoords.lng, svCoords.lat],
+      zoom: 19.5,
+      pitch: 70,
+      bearing: (map.getBearing() + 45) % 360,
+      duration: 850,
+    });
+  });
 
   // Live Camera-Only Photo Capture (No gallery file upload)
   el.photoBtn.addEventListener("click", openLiveCamera);
