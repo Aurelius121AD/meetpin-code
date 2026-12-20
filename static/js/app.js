@@ -1,18 +1,30 @@
 import { MEETPIN_CONFIG } from "./config.js?v=4";
 import {
   createRoom,
+  deleteRoom,
   generatePeerId,
   generateRoomCode,
   getRoomMeta,
   joinMember,
   leaveMember,
+  restorePresence,
   sendMessage,
+  serverNow,
   setMeetingSpot,
   subscribeMaintenance,
   subscribeRoom,
   updateMember,
-} from "./room-service.js?v=8";
-import { VoiceCallManager } from "./voice-call.js?v=4";
+} from "./room-service.js?v=9";
+import {
+  LIMITS,
+  cleanText,
+  escapeHtml,
+  isSafePhotoUrl,
+  isValidRoomCode,
+  normalizeMembers,
+  normalizeSpot,
+} from "./sanitize.js?v=1";
+import { VoiceCallManager } from "./voice-call.js?v=5";
 
 function getCookie(name) {
   const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
@@ -44,6 +56,37 @@ function getOrCreatePersistentPeerId() {
     sessionStorage.setItem("meetpin_peer_id", sessionId);
   }
   return sessionId;
+}
+
+const ROOMS_KEY = "meetpin_rooms";
+
+function readRememberedRooms() {
+  try {
+    return JSON.parse(localStorage.getItem(ROOMS_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function rememberRoom(code, expiresAt) {
+  if (!cookiesAllowed || !expiresAt) return;
+  localStorage.setItem(ROOMS_KEY, JSON.stringify({ ...readRememberedRooms(), [code]: expiresAt }));
+}
+
+/** Deletes this device's expired rooms that nobody had open when their time ran out. */
+async function sweepExpiredRooms() {
+  const rooms = readRememberedRooms();
+  for (const [code, expiresAt] of Object.entries(rooms)) {
+    if (expiresAt > Date.now()) continue;
+    try {
+      if (isValidRoomCode(code)) await getRoomMeta(code); // deletes the room if it really expired
+      const latest = readRememberedRooms();
+      delete latest[code];
+      localStorage.setItem(ROOMS_KEY, JSON.stringify(latest));
+    } catch (err) {
+      console.warn("Could not clean up an expired room:", err);
+    }
+  }
 }
 
 const SATELLITE_STYLE = {
@@ -90,6 +133,7 @@ const state = {
   unsubRoom: null,
   roomEventsBound: false,
   tickerInterval: null,
+  rejoinTimer: null,
   myCoords: null,
 };
 
@@ -228,6 +272,7 @@ function initCookieConsent() {
     deleteCookie("meetpin_peer_id");
     localStorage.removeItem("meetpin_name");
     localStorage.removeItem("meetpin_peer_id");
+    localStorage.removeItem(ROOMS_KEY);
     el.prefsPrompt.classList.add("hidden");
     showToast("Cookies declined (session only)");
   });
@@ -235,12 +280,13 @@ function initCookieConsent() {
 
 function initLobby() {
   initCookieConsent();
+  sweepExpiredRooms();
   const savedName = cookiesAllowed ? (getCookie("meetpin_name") || localStorage.getItem("meetpin_name")) : "";
   if (savedName) el.displayNameInput.value = savedName;
 
   const params = new URLSearchParams(window.location.search);
   const urlRoom = (params.get("room") || "").trim().toUpperCase();
-  if (urlRoom) {
+  if (isValidRoomCode(urlRoom)) {
     el.roomCodeInput.value = urlRoom;
   }
 
@@ -271,7 +317,7 @@ function initLobby() {
     const name = el.displayNameInput.value.trim();
     const code = el.roomCodeInput.value.trim().toUpperCase();
     if (!name) return showLobbyError("Please enter your name first.");
-    if (code.length < 4) return showLobbyError("Enter a valid room code.");
+    if (!isValidRoomCode(code)) return showLobbyError("Enter a valid room code.");
     el.lobbyError.classList.add("hidden");
     el.joinRoomBtn.disabled = true;
     try {
@@ -281,7 +327,7 @@ function initLobby() {
         el.joinRoomBtn.disabled = false;
         return;
       }
-      if (meta.expiresAt && Date.now() > meta.expiresAt) {
+      if (meta.expiredDeleted || (meta.expiresAt && serverNow() > meta.expiresAt)) {
         showLobbyError(`Room "${code}" has expired. Create a new one!`);
         el.joinRoomBtn.disabled = false;
         return;
@@ -307,6 +353,7 @@ async function enterRoom(roomCode, name) {
   state.messages = {};
   state.members = {};
   state.meetingSpot = null;
+  state.roomMeta = null;
   state.lastSeenMsgCount = 0;
 
   // Update URL so sharing the browser link directly shares the room
@@ -336,18 +383,24 @@ async function enterRoom(roomCode, name) {
     state.roomEventsBound = true;
   }
 
-  state.unsubRoom = await subscribeRoom(roomCode, {
+  const unsubRoom = await subscribeRoom(roomCode, {
     onMeta: (meta) => {
+      if (state.roomCode !== roomCode) return;
+      if (!meta) return endExpiredRoom(); // someone's device already deleted it
       state.roomMeta = meta;
+      rememberRoom(roomCode, meta.expiresAt);
       updateExpiryTicker();
     },
     onMembers: (members) => {
-      state.members = members || {};
+      if (state.roomCode !== roomCode) return;
+      state.members = normalizeMembers(members);
       renderMembersOnMap();
       renderCallParticipants();
+      state.voiceManager.syncPeers(state.members);
+      if (!state.members[state.myPeerId]) scheduleRejoin();
     },
     onMeetingSpot: (spot) => {
-      state.meetingSpot = spot;
+      state.meetingSpot = normalizeSpot(spot);
       renderMeetingSpot();
       renderMembersOnMap();
     },
@@ -356,6 +409,9 @@ async function enterRoom(roomCode, name) {
       renderMessages();
     },
   });
+  // The room can turn out to be expired while we were still subscribing
+  if (state.roomCode !== roomCode) return unsubRoom();
+  state.unsubRoom = unsubRoom;
 
   clearInterval(state.tickerInterval);
   state.tickerInterval = setInterval(() => {
@@ -364,39 +420,69 @@ async function enterRoom(roomCode, name) {
   }, 1000);
 }
 
+/** Firebase can drop our record while we are still here (e.g. after a phone loses signal). */
+function scheduleRejoin() {
+  if (state.rejoinTimer) return;
+  state.rejoinTimer = setTimeout(() => {
+    state.rejoinTimer = null;
+    if (state.roomCode && !state.members[state.myPeerId]) restorePresence();
+  }, 1500);
+}
+
 async function quitRoom() {
   if (!state.roomCode) return;
   const code = state.roomCode;
   const name = state.myName;
-  state.roomCode = null;
+  const callEnded = closeRoomUi();
+  showToast("You left the room");
 
-  try {
-    if (state.watchId !== null) {
-      navigator.geolocation.clearWatch(state.watchId);
-      state.watchId = null;
-    }
-    el.shareLocToggle.checked = false;
-    el.shareLocLabel.textContent = "Sharing Location: OFF";
-
-    if (state.voiceManager?.inCall) {
-      await state.voiceManager.leave();
-    }
-    if (state.unsubRoom) {
-      state.unsubRoom();
-      state.unsubRoom = null;
-    }
-    clearInterval(state.tickerInterval);
-
-    await sendMessage(code, {
+  // Sent together, in order, so a slow connection cannot leave us half-joined
+  const results = await Promise.allSettled([
+    callEnded,
+    sendMessage(code, {
       type: "system",
       senderId: state.myPeerId,
       senderName: name,
       text: `${name} quit this conversation`,
-    });
-    await leaveMember(code, state.myPeerId);
-  } catch (err) {
-    console.warn("Error while quitting room:", err);
+    }),
+    leaveMember(code, state.myPeerId),
+  ]);
+  for (const r of results) if (r.reason) console.warn("Error while quitting room:", r.reason);
+}
+
+/** Time is up: everyone still inside goes back to the lobby and the room data is deleted. */
+async function endExpiredRoom() {
+  if (!state.roomCode) return;
+  const code = state.roomCode;
+  const callEnded = closeRoomUi();
+  showLobbyError(`Room "${code}" has expired and its chat, photos and locations were deleted.`);
+
+  // Delete last, so our own goodbye writes cannot bring the room back
+  const results = await Promise.allSettled([callEnded, leaveMember(code, state.myPeerId), deleteRoom(code)]);
+  for (const r of results) if (r.reason) console.warn("Error while closing expired room:", r.reason);
+}
+
+/** Stops everything tied to the room and shows the lobby. Resolves once the call is closed. */
+function closeRoomUi() {
+  state.roomCode = null;
+  if (state.watchId !== null) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
   }
+  clearInterval(state.tickerInterval);
+  clearTimeout(state.rejoinTimer);
+  state.rejoinTimer = null;
+  state.lastGpsSent = 0;
+  state.unsubRoom?.();
+  state.unsubRoom = null;
+  const callEnded = state.voiceManager?.dispose();
+
+  closeLiveCamera();
+  el.photoLightbox.classList.add("hidden");
+  el.streetViewCard.classList.add("hidden");
+  exitPinpointMode();
+  el.shareLocToggle.checked = false;
+  el.shareLocLabel.textContent = "Sharing Location: OFF";
 
   // Clear markers & reset UI to Lobby
   for (const item of memberMarkers.values()) item.marker.remove();
@@ -411,10 +497,11 @@ async function quitRoom() {
   el.createRoomBtn.disabled = false;
   el.joinRoomBtn.disabled = false;
   el.roomCodeInput.value = "";
+  el.lobbyError.classList.add("hidden");
   el.roomApp.classList.add("hidden");
   el.lobbyScreen.classList.remove("hidden");
   switchTab("mapView");
-  showToast("You left the room");
+  return callEnded;
 }
 
 function initMap() {
@@ -516,11 +603,11 @@ async function confirmPinpointSpot() {
   const center = map.getCenter();
   const lat = center.lat;
   const lng = center.lng;
-  const label = prompt("Confirm Meeting Spot name:", pendingPinLabel) || pendingPinLabel;
+  const label = cleanText(prompt("Confirm Meeting Spot name:", pendingPinLabel) || pendingPinLabel, LIMITS.label) || "Meeting Spot";
   exitPinpointMode();
 
   await setMeetingSpot(state.roomCode, {
-    label: label.trim(),
+    label: label,
     lat,
     lng,
     setBy: state.myName,
@@ -529,11 +616,11 @@ async function confirmPinpointSpot() {
     type: "pin",
     senderId: state.myPeerId,
     senderName: state.myName,
-    text: `Meeting Spot pinned • ${label.trim()}`,
+    text: `Meeting Spot pinned • ${label}`,
     lat,
     lng,
   });
-  showToast(`Meeting Spot set: ${label.trim()}`);
+  showToast(`Meeting Spot set: ${label}`);
 }
 
 async function searchPlacesFree(query) {
@@ -607,7 +694,7 @@ async function searchPlacesFree(query) {
   if (items.length === 0) {
     const empty = document.createElement("div");
     empty.className = "search-item";
-    empty.innerHTML = `<span class="search-item-title">No places found for "${q}"</span><span class="search-item-sub">Try adding city name (e.g. Jollibee Angeles)</span>`;
+    empty.innerHTML = `<span class="search-item-title">No places found for "${escapeHtml(q)}"</span><span class="search-item-sub">Try adding city name (e.g. Jollibee Angeles)</span>`;
     el.searchResults.appendChild(empty);
   } else {
     for (const item of items) {
@@ -615,7 +702,7 @@ async function searchPlacesFree(query) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "search-item";
-      btn.innerHTML = `<span class="search-item-title">${item.title} <span style="color:#0284c7;font-size:11px;font-weight:800;">• ${distLabel}</span></span><span class="search-item-sub">${item.subtitle}</span>`;
+      btn.innerHTML = `<span class="search-item-title">${escapeHtml(item.title)} <span style="color:#0284c7;font-size:11px;font-weight:800;">• ${distLabel}</span></span><span class="search-item-sub">${escapeHtml(item.subtitle)}</span>`;
       btn.addEventListener("click", () => {
         el.searchResults.classList.add("hidden");
         el.placeSearchInput.value = item.title;
@@ -690,7 +777,7 @@ function renderMeetingSpot() {
       <div class="meeting-flag">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
       </div>
-      <span class="meeting-tag">${state.meetingSpot.label}</span>
+      <span class="meeting-tag">${escapeHtml(state.meetingSpot.label)}</span>
     `;
     meetingMarker = new maplibregl.Marker({ element: wrap, anchor: "left" })
       .setLngLat([state.meetingSpot.lng, state.meetingSpot.lat])
@@ -731,10 +818,10 @@ function renderMembersOnMap() {
     if (!memberMarkers.has(m.id)) {
       const wrap = document.createElement("div");
       wrap.className = "friend-marker";
-      const initials = (m.name || "?").slice(0, 2).toUpperCase();
+      const initials = m.name.slice(0, 2).toUpperCase();
       wrap.innerHTML = `
-        <div class="friend-avatar" style="background:${m.color || "#0ea5e9"}">${initials}</div>
-        <span class="friend-label">${badgeText}</span>
+        <div class="friend-avatar" style="background:${m.color}">${escapeHtml(initials)}</div>
+        <span class="friend-label">${escapeHtml(badgeText)}</span>
       `;
       const marker = new maplibregl.Marker({ element: wrap })
         .setLngLat([m.lng, m.lat])
@@ -768,7 +855,7 @@ function renderMemberJumpChips(membersList) {
     const spotBtn = document.createElement("button");
     spotBtn.type = "button";
     spotBtn.className = "jump-chip";
-    spotBtn.innerHTML = `<span class="jump-dot" style="background:#0ea5e9"></span>📍 ${state.meetingSpot.label}`;
+    spotBtn.innerHTML = `<span class="jump-dot" style="background:#0ea5e9"></span>📍 ${escapeHtml(state.meetingSpot.label)}`;
     spotBtn.addEventListener("click", () => {
       if (map) {
         map.flyTo({
@@ -789,7 +876,7 @@ function renderMemberJumpChips(membersList) {
     btn.type = "button";
     btn.className = "jump-chip";
     const label = m.id === state.myPeerId ? "You" : m.name;
-    btn.innerHTML = `<span class="jump-dot" style="background:${m.color || "#0ea5e9"}"></span>${label}`;
+    btn.innerHTML = `<span class="jump-dot" style="background:${m.color}"></span>${escapeHtml(label)}`;
     btn.addEventListener("click", () => {
       if (map) {
         map.flyTo({
@@ -827,22 +914,24 @@ function fitAllOnMap() {
 }
 
 function renderMessages() {
-  const entries = Object.entries(state.messages).sort(([, a], [, b]) => (a.sentAt || 0) - (b.sentAt || 0));
+  const entries = Object.entries(state.messages).sort(([, a], [, b]) => (a?.sentAt || 0) - (b?.sentAt || 0));
   const renderedKeys = new Set(Array.from(el.messagesList.children).map((n) => n.dataset.msgKey));
 
   for (const [msgKey, msg] of entries) {
-    if (renderedKeys.has(msgKey)) continue;
+    if (renderedKeys.has(msgKey) || !msg || typeof msg !== "object") continue;
+    const text = cleanText(msg.text, LIMITS.message);
 
     if (msg.type === "pin") {
       const card = document.createElement("button");
       card.type = "button";
       card.className = "msg-pin-card";
       card.dataset.msgKey = msgKey;
-      card.textContent = `📍 ${msg.text} (Tap to view on map)`;
+      card.textContent = `📍 ${text} (Tap to view on map)`;
       card.addEventListener("click", () => {
         switchTab("mapView");
-        if (map && typeof msg.lat === "number") {
-          map.flyTo({ center: [msg.lng, msg.lat], zoom: 16, duration: 800 });
+        const spot = normalizeSpot(msg);
+        if (map && spot) {
+          map.flyTo({ center: [spot.lng, spot.lat], zoom: 16, duration: 800 });
         }
       });
       el.messagesList.appendChild(card);
@@ -854,7 +943,7 @@ function renderMessages() {
       sys.className = "msg-sender";
       sys.dataset.msgKey = msgKey;
       sys.style.alignSelf = "center";
-      sys.textContent = msg.text;
+      sys.textContent = text;
       el.messagesList.appendChild(sys);
       continue;
     }
@@ -866,10 +955,10 @@ function renderMessages() {
 
     const sender = document.createElement("div");
     sender.className = "msg-sender";
-    sender.textContent = isMine ? "You" : msg.senderName;
+    sender.textContent = isMine ? "You" : cleanText(msg.senderName, LIMITS.name) || "Guest";
 
     const bubble = document.createElement("div");
-    if (msg.type === "photo" && msg.mediaUrl) {
+    if (msg.type === "photo" && isSafePhotoUrl(msg.mediaUrl)) {
       bubble.className = "msg-bubble media-bubble";
       const img = document.createElement("img");
       img.className = "msg-media-img";
@@ -883,7 +972,7 @@ function renderMessages() {
       bubble.appendChild(img);
     } else {
       bubble.className = "msg-bubble";
-      bubble.textContent = msg.text;
+      bubble.textContent = text;
     }
 
     row.appendChild(sender);
@@ -933,8 +1022,8 @@ function renderCallParticipants() {
     const chip = document.createElement("div");
     chip.className = "call-peer-chip";
     chip.innerHTML = `
-      <div class="call-peer-circle" style="background:${m.color || "#0ea5e9"}">${(m.name || "?").slice(0, 2).toUpperCase()}</div>
-      <span>${m.id === state.myPeerId ? "You" : m.name}</span>
+      <div class="call-peer-circle" style="background:${m.color}">${escapeHtml(m.name.slice(0, 2).toUpperCase())}</div>
+      <span>${m.id === state.myPeerId ? "You" : escapeHtml(m.name)}</span>
     `;
     el.callAvatarGrid.appendChild(chip);
   }
@@ -950,11 +1039,11 @@ function updateCallTimer() {
 
 function updateExpiryTicker() {
   if (!state.roomMeta?.expiresAt) return;
-  const leftMs = Math.max(0, state.roomMeta.expiresAt - Date.now());
+  const leftMs = Math.max(0, state.roomMeta.expiresAt - serverNow());
+  if (leftMs === 0) return endExpiredRoom();
   const h = Math.floor(leftMs / 3600000);
   const m = Math.floor((leftMs % 3600000) / 60000);
-  const label = leftMs === 0 ? "Expired" : `${h}h ${m}m left`;
-  el.expiryCountdown.textContent = label;
+  el.expiryCountdown.textContent = `${h}h ${m}m left`;
   el.chatExpiryPill.textContent = `Expires in ${h}h ${m}m`;
 }
 
@@ -1114,8 +1203,7 @@ function bindRoomEvents() {
   // Voice Call Controls
   el.joinCallBtn.addEventListener("click", async () => {
     try {
-      await state.voiceManager.join(state.members);
-      showToast("Joined live voice call");
+      if (await state.voiceManager.join()) showToast("Joined live voice call");
     } catch (err) {
       showToast(err.message || "Microphone access denied");
     }
@@ -1212,6 +1300,10 @@ async function snapAndSendPhoto() {
   canvas.height = h;
   canvas.getContext("2d").drawImage(video, 0, 0, w, h);
   const dataUrl = canvas.toDataURL("image/jpeg", 0.75);
+  if (!isSafePhotoUrl(dataUrl)) {
+    showToast("Photo is too large to send");
+    return;
+  }
 
   closeLiveCamera();
   try {

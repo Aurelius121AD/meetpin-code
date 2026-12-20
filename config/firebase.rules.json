@@ -1,0 +1,174 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "meetpin_config": {
+      "maintenance": {
+        ".read": true
+      }
+    },
+    "meetpin_rooms": {
+      "$code": {
+        ".read": "$code.matches(/^[A-Z0-9]{4,8}$/)",
+        ".write": "!newData.exists() && (!data.exists() || !data.child('meta/expiresAt').exists() || data.child('meta/expiresAt').val() <= now)",
+        "meta": {
+          ".write": "!data.exists() && newData.exists() && $code.matches(/^[A-Z0-9]{6,8}$/)",
+          ".validate": "newData.hasChildren(['code','createdAt','expiresAt','createdBy'])",
+          "code": {
+            ".validate": "newData.val() === $code"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "expiresAt": {
+            ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 43500000"
+          },
+          "createdBy": {
+            ".validate": "newData.isString() && newData.val().length <= 20"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "members": {
+          "$id": {
+            ".write": "!newData.exists() || root.child('meetpin_rooms/'+$code+'/meta/expiresAt').val() > now",
+            ".validate": "newData.hasChildren(['id','name','color','sharing','inCall','updatedAt'])",
+            "id": {
+              ".validate": "newData.val() === $id"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+            },
+            "color": {
+              ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+            },
+            "sharing": {
+              ".validate": "newData.isBoolean()"
+            },
+            "inCall": {
+              ".validate": "newData.isBoolean()"
+            },
+            "callId": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "meetingSpot": {
+          ".write": "root.child('meetpin_rooms/'+$code+'/meta/expiresAt').val() > now",
+          ".validate": "newData.hasChildren(['label','lat','lng'])",
+          "label": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "lat": {
+            ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+          },
+          "lng": {
+            ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+          },
+          "setBy": {
+            ".validate": "newData.isString() && newData.val().length <= 20"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "messages": {
+          "$id": {
+            ".write": "!data.exists() && newData.exists() && root.child('meetpin_rooms/'+$code+'/meta/expiresAt').val() > now",
+            ".validate": "newData.hasChildren(['type','senderId','senderName','text','sentAt'])",
+            "type": {
+              ".validate": "newData.isString() && newData.val().matches(/^(text|pin|photo|system)$/)"
+            },
+            "senderId": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "senderName": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length <= 1000"
+            },
+            "mediaUrl": {
+              ".validate": "newData.isString() && newData.val().length <= 1500000 && newData.val().beginsWith('data:image/jpeg;base64,')"
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+            },
+            "lng": {
+              ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+            },
+            "sentAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "signals": {
+          "$to": {
+            ".write": "!newData.exists()",
+            "$id": {
+              ".write": "!newData.exists() || (!data.exists() && root.child('meetpin_rooms/'+$code+'/meta/expiresAt').val() > now)",
+              ".validate": "newData.hasChildren(['from','type','connId','ts'])",
+              "from": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "connId": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "type": {
+                ".validate": "newData.isString() && newData.val().matches(/^(offer|answer|ice)$/)"
+              },
+              "sdp": {
+                ".validate": "newData.isString() && newData.val().length <= 50000"
+              },
+              "ts": {
+                ".validate": "newData.isNumber()"
+              },
+              "candidate": {
+                "candidate": {
+                  ".validate": "newData.isString() && newData.val().length <= 2000"
+                },
+                "sdpMid": {
+                  ".validate": "newData.isString() && newData.val().length <= 40"
+                },
+                "sdpMLineIndex": {
+                  ".validate": "newData.isNumber()"
+                },
+                "usernameFragment": {
+                  ".validate": "newData.isString() && newData.val().length <= 256"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}
