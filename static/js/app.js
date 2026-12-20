@@ -170,6 +170,8 @@ const el = {
   confirmPinBtn: document.getElementById("confirmPinBtn"),
   cancelPinPickBtn: document.getElementById("cancelPinPickBtn"),
 
+  mapTop: document.getElementById("mapTop"),
+  mapBottom: document.getElementById("mapBottom"),
   mapSheet: document.getElementById("mapSheet"),
   mapSheetHandle: document.getElementById("mapSheetHandle"),
   mapSheetMiniTitle: document.getElementById("mapSheetMiniTitle"),
@@ -891,6 +893,24 @@ function renderMemberJumpChips(membersList) {
   }
 }
 
+/** Space covered by the controls, so Fit All keeps everyone in the visible part of the map. */
+function visibleMapPadding() {
+  const box = map.getContainer().getBoundingClientRect();
+  const top = el.mapTop.getBoundingClientRect();
+  const bottom = el.mapBottom.getBoundingClientRect();
+  const edge = 50;
+
+  // Phones and tablets in portrait: controls span the width, above and below
+  if (top.width > box.width * 0.6) {
+    const pad = { top: top.bottom - box.top + edge, bottom: box.bottom - bottom.top + 30, left: edge, right: edge };
+    return box.height - pad.top - pad.bottom > 80 ? pad : edge;
+  }
+  // Landscape and PC: controls sit at the side
+  const pad = { top: edge, bottom: edge, left: top.right - box.left + edge, right: edge };
+  if (bottom.left > top.right) pad.right = box.right - bottom.left + 20;
+  return box.width - pad.left - pad.right > 80 ? pad : edge;
+}
+
 function fitAllOnMap() {
   if (!map) return;
   const pts = [];
@@ -910,7 +930,7 @@ function fitAllOnMap() {
   }
   const bounds = new maplibregl.LngLatBounds(pts[0], pts[0]);
   pts.forEach((p) => bounds.extend(p));
-  map.fitBounds(bounds, { padding: { top: 170, bottom: 230, left: 60, right: 60 }, maxZoom: 16.5, duration: 800 });
+  map.fitBounds(bounds, { padding: visibleMapPadding(), maxZoom: 16.5, duration: 800 });
 }
 
 function renderMessages() {

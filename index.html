@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <!-- Keep in step with vercel.json, which sends the same policy as a header -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google.com https://tiles.openfreemap.org; connect-src 'self' https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.google.com https://tiles.openfreemap.org https://photon.komoot.io https://nominatim.openstreetmap.org; worker-src blob:; media-src 'self' blob:; frame-src https://*.firebasedatabase.app; object-src 'none'; base-uri 'none'; form-action 'self'" />
@@ -20,7 +20,8 @@
   <!-- Turf.js (Distance & ETA math) -->
   <script src="https://unpkg.com/@turf/turf@7.5.1/turf.min.js" integrity="sha384-fGlxiSRJe28xk/Jqxiwk1lJzlwiZLAfpkOuvvnvBwtEyeDyoBW86I0nQK4OLmZ5M" crossorigin="anonymous"></script>
 
-  <link rel="stylesheet" href="./static/css/styles.css?v=9" />
+  <link rel="stylesheet" href="./static/css/styles.css?v=10" />
+  <link rel="stylesheet" href="./static/css/responsive.css?v=1" />
 </head>
 <body>
   <!-- =====================================================================
@@ -70,53 +71,56 @@
   <div id="roomApp" class="room-app hidden">
     <!-- TAB 1: LIVE 3D MEETUP MAP -->
     <section id="mapView" class="tab-view active">
-      <!-- Top Floating Room Header -->
-      <header class="floating-header">
-        <div class="header-left">
-          <div class="mini-pin" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-          </div>
-          <div class="header-info">
-            <div class="header-title">MeetPin</div>
-            <div class="header-sub">
-              Room <strong id="roomCodeDisplay">------</strong> • <span id="expiryCountdown">--</span>
+      <!-- Everything above the map stacks here, so nothing overlaps when a row grows -->
+      <div id="mapTop" class="map-top">
+        <!-- Top Floating Room Header -->
+        <header class="floating-header">
+          <div class="header-left">
+            <div class="mini-pin" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            </div>
+            <div class="header-info">
+              <div class="header-title">MeetPin</div>
+              <div class="header-sub">
+                Room <strong id="roomCodeDisplay">------</strong> <span class="sep">•</span> <span id="expiryCountdown">--</span>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="header-actions">
-          <button id="copyCodeMapBtn" class="btn-ghost-sky" type="button" title="Copy room code only">Copy Code</button>
-          <button id="shareLinkBtn" class="btn-sky-sm" type="button">Share</button>
-          <button id="leaveRoomMapBtn" class="btn-leave-sm" type="button">Leave</button>
-        </div>
-      </header>
+          <div class="header-actions">
+            <button id="copyCodeMapBtn" class="btn-ghost-sky" type="button" title="Copy room code only">Copy Code</button>
+            <button id="shareLinkBtn" class="btn-sky-sm" type="button">Share</button>
+            <button id="leaveRoomMapBtn" class="btn-leave-sm" type="button">Leave</button>
+          </div>
+        </header>
 
-      <!-- Floating Map Controls & Live Voice Pill -->
-      <div class="map-pills">
-        <button id="satToggleBtn" class="pill-btn active" type="button">Satellite</button>
-        <button id="streetsToggleBtn" class="pill-btn" type="button">3D Streets</button>
-        <button id="tilt3dBtn" class="pill-btn active" type="button">3D</button>
-        <button id="myLocBtn" class="pill-btn" type="button" title="Center map on my current GPS location">My Location</button>
-        <button id="fitAllBtn" class="pill-btn" type="button" title="Auto-zoom to fit everyone and Meeting Spot">Fit All</button>
-        <button id="mapVoicePill" class="pill-btn voice-pill" type="button">
-          <span class="voice-dot"></span>
-          <span id="mapVoiceText">Voice Call</span>
-        </button>
-      </div>
-
-      <!-- Location Search & Pinpoint Picker Overlay (Shown when setting pin or searching) -->
-      <div id="searchWrap" class="search-wrap">
-        <div class="search-box">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input
-            id="placeSearchInput"
-            class="search-input"
-            type="search"
-            placeholder="Search place (e.g. Jollibee, McDonald's, SM)..."
-            autocomplete="off"
-          />
-          <button id="clearSearchBtn" class="search-clear hidden" type="button" aria-label="Clear search">✕</button>
+        <!-- Location Search & Pinpoint Picker Overlay (Shown when setting pin or searching) -->
+        <div id="searchWrap" class="search-wrap">
+          <div class="search-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input
+              id="placeSearchInput"
+              class="search-input"
+              type="search"
+              placeholder="Search place (e.g. Jollibee, McDonald's, SM)..."
+              autocomplete="off"
+            />
+            <button id="clearSearchBtn" class="search-clear hidden" type="button" aria-label="Clear search">✕</button>
+          </div>
+          <div id="searchResults" class="search-results hidden"></div>
         </div>
-        <div id="searchResults" class="search-results hidden"></div>
+
+        <!-- Floating Map Controls & Live Voice Pill -->
+        <div class="map-pills">
+          <button id="satToggleBtn" class="pill-btn active" type="button">Satellite</button>
+          <button id="streetsToggleBtn" class="pill-btn" type="button">3D Streets</button>
+          <button id="tilt3dBtn" class="pill-btn active" type="button">3D</button>
+          <button id="myLocBtn" class="pill-btn" type="button" title="Center map on my current GPS location">My Location</button>
+          <button id="fitAllBtn" class="pill-btn" type="button" title="Auto-zoom to fit everyone and Meeting Spot">Fit All</button>
+          <button id="mapVoicePill" class="pill-btn voice-pill" type="button">
+            <span class="voice-dot"></span>
+            <span id="mapVoiceText">Voice Call</span>
+          </button>
+        </div>
       </div>
 
       <!-- Grab-Style Center Crosshair Pinpoint Mode -->
@@ -127,67 +131,70 @@
         <div class="crosshair-shadow"></div>
       </div>
 
-      <div id="pinPickBanner" class="pin-pick-banner hidden">
-        <div class="pin-pick-info">
-          <strong id="pinPickTitle">Move map to pinpoint exact spot</strong>
-          <span>Drag map freely, then confirm</span>
-        </div>
-        <div class="pin-pick-actions">
-          <button id="confirmPinBtn" class="pin-confirm-btn" type="button">Confirm Pin</button>
-          <button id="cancelPinPickBtn" class="pin-cancel-btn" type="button">Cancel</button>
-        </div>
-      </div>
-
       <!-- Full-Screen 3D Map -->
       <div id="map" class="map-canvas"></div>
 
-      <!-- Google Maps-Style Bottom-Left 360° Street View Preview Card -->
-      <div id="streetViewCard" class="sv-card hidden" role="region" aria-label="360 Street View preview">
-        <button id="svCloseBtn" class="sv-close" type="button" aria-label="Close Street View preview">✕</button>
-        <a id="svOpenLink" class="sv-thumb-link" href="#" target="_blank" rel="noopener noreferrer">
-          <img id="svThumbImg" class="sv-thumb" alt="Location preview" />
-          <span class="sv-badge">360° Street View</span>
-        </a>
-        <div class="sv-footer">
-          <span id="svTitle" class="sv-title">Tap for 360°</span>
-          <div class="sv-btns">
-            <a id="svDirLink" class="sv-orbit-btn" href="#" target="_blank" rel="noopener noreferrer">Dir</a>
-            <button id="svOrbitBtn" class="sv-orbit-btn" type="button">3D</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Collapsible Bottom Map Control Card (Pure GPU 60fps translate3d) -->
-      <div id="mapSheet" class="map-sheet">
-        <div id="mapSheetHandle" class="sheet-handle-area" role="button" tabindex="0">
-          <div class="sheet-handle"></div>
-          <div class="sheet-handle-row">
-            <span id="mapSheetMiniTitle" class="sheet-mini-title">Meeting Spot</span>
-            <span id="mapSheetToggleText" class="sheet-toggle-chip">Hide ▾</span>
+      <!-- Everything below the map stacks here -->
+      <div id="mapBottom" class="map-bottom">
+        <!-- Google Maps-Style Bottom-Left 360° Street View Preview Card -->
+        <div id="streetViewCard" class="sv-card hidden" role="region" aria-label="360 Street View preview">
+          <button id="svCloseBtn" class="sv-close" type="button" aria-label="Close Street View preview">✕</button>
+          <a id="svOpenLink" class="sv-thumb-link" href="#" target="_blank" rel="noopener noreferrer">
+            <img id="svThumbImg" class="sv-thumb" alt="Location preview" />
+            <span class="sv-badge">360° Street View</span>
+          </a>
+          <div class="sv-footer">
+            <span id="svTitle" class="sv-title">Tap for 360°</span>
+            <div class="sv-btns">
+              <a id="svDirLink" class="sv-orbit-btn" href="#" target="_blank" rel="noopener noreferrer">Dir</a>
+              <button id="svOrbitBtn" class="sv-orbit-btn" type="button">3D</button>
+            </div>
           </div>
         </div>
 
-        <div class="map-sheet-body">
-          <!-- Tap any friend or Meeting Spot to auto-zoom right to them -->
-          <div id="memberJumpRow" class="member-jump-row"></div>
+        <div id="pinPickBanner" class="pin-pick-banner hidden">
+          <div class="pin-pick-info">
+            <strong id="pinPickTitle">Move map to pinpoint exact spot</strong>
+            <span>Drag map freely, then confirm</span>
+          </div>
+          <div class="pin-pick-actions">
+            <button id="confirmPinBtn" class="pin-confirm-btn" type="button">Confirm Pin</button>
+            <button id="cancelPinPickBtn" class="pin-cancel-btn" type="button">Cancel</button>
+          </div>
+        </div>
 
-          <div class="meeting-row">
-            <div class="meeting-info">
-              <span class="meeting-label">Meeting Spot</span>
-              <div id="meetingSpotName" class="meeting-name">Not set yet</div>
+        <!-- Collapsible Bottom Map Control Card (Pure GPU 60fps translate3d) -->
+        <div id="mapSheet" class="map-sheet">
+          <div id="mapSheetHandle" class="sheet-handle-area" role="button" tabindex="0">
+            <div class="sheet-handle"></div>
+            <div class="sheet-handle-row">
+              <span id="mapSheetMiniTitle" class="sheet-mini-title">Meeting Spot</span>
+              <span id="mapSheetToggleText" class="sheet-toggle-chip">Hide ▾</span>
             </div>
-            <button id="setPinBtn" class="btn-sky-sm" type="button">Set Pin</button>
           </div>
 
-          <div class="share-loc-bar">
-            <div class="share-loc-text">
-              <span id="shareLocLabel">Sharing Location: OFF</span>
-              <span id="onlineCountLabel" class="online-sub">1 online</span>
+          <div class="map-sheet-body">
+            <!-- Tap any friend or Meeting Spot to auto-zoom right to them -->
+            <div id="memberJumpRow" class="member-jump-row"></div>
+
+            <div class="meeting-row">
+              <div class="meeting-info">
+                <span class="meeting-label">Meeting Spot</span>
+                <div id="meetingSpotName" class="meeting-name">Not set yet</div>
+              </div>
+              <button id="setPinBtn" class="btn-sky-sm" type="button">Set Pin</button>
             </div>
-            <label class="switch">
-              <input id="shareLocToggle" type="checkbox" />
-              <span class="slider"></span>
-            </label>
+
+            <div class="share-loc-bar">
+              <div class="share-loc-text">
+                <span id="shareLocLabel">Sharing Location: OFF</span>
+                <span id="onlineCountLabel" class="online-sub">1 online</span>
+              </div>
+              <label class="switch">
+                <input id="shareLocToggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
           </div>
         </div>
       </div>
@@ -197,7 +204,7 @@
     <section id="chatView" class="tab-view">
       <header class="chat-header">
         <div>
-          <div class="chat-title">Room <span id="chatRoomCode">------</span> • <span id="chatOnlineCount">1</span> Online</div>
+          <div class="chat-title">Room <span id="chatRoomCode">------</span> <span class="sep">•</span> <span class="chat-online"><span id="chatOnlineCount">1</span> Online</span></div>
           <span id="chatExpiryPill" class="expiry-pill">Expires in --</span>
         </div>
         <div class="header-actions">
@@ -334,6 +341,6 @@
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./static/js/app.js?v=12"></script>
+  <script type="module" src="./static/js/app.js?v=13"></script>
 </body>
 </html>
