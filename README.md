@@ -22,4 +22,19 @@ python -m http.server 8000
 ## Security
 - Data from other members is validated and escaped in `static/js/sanitize.js` before it is shown.
 - A Content Security Policy is set in both `index.html` and `vercel.json`; change them together.
-- `config/firebase.rules.json` is a **draft** (not deployed or tested) for a Firebase project used only by MeetPin. Do not publish it to the shared `e-jeeptracker` project: it would replace the rules of the other app there.
+- `config/firebase.rules.json` holds the live database rules for MeetPin's own Firebase project (`meetpin-5d5a5`). A room can only be opened by someone who has its code, and the server refuses writes once it expires.
+- There is no login, so anyone with a room's code can act as any member of that room. Share codes only with people you trust.
+
+Publish the rules, then check them:
+
+```
+npx firebase-tools deploy --only database
+python tests/rules_check.py
+```
+
+## Maintenance Mode
+Only the project owner can switch it. Use `true` before an update and `false` after:
+
+```
+npx firebase-tools database:set /meetpin_config/maintenance/active -d true --force
+```

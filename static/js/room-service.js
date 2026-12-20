@@ -1,4 +1,4 @@
-import { MEETPIN_CONFIG } from "./config.js?v=4";
+import { MEETPIN_CONFIG } from "./config.js?v=5";
 import { isValidRoomCode } from "./sanitize.js?v=1";
 
 let dbPromise = null;

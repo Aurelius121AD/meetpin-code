@@ -3,3 +3,5 @@ graphify-out/
 .vercel/
 
 .vercel
+firebase-debug.log
+.firebase/

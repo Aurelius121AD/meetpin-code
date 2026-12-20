@@ -1,4 +1,4 @@
-import { MEETPIN_CONFIG } from "./config.js?v=4";
+import { MEETPIN_CONFIG } from "./config.js?v=5";
 import {
   createRoom,
   deleteRoom,
@@ -14,7 +14,7 @@ import {
   subscribeMaintenance,
   subscribeRoom,
   updateMember,
-} from "./room-service.js?v=9";
+} from "./room-service.js?v=10";
 import {
   LIMITS,
   cleanText,
@@ -24,7 +24,7 @@ import {
   normalizeMembers,
   normalizeSpot,
 } from "./sanitize.js?v=1";
-import { VoiceCallManager } from "./voice-call.js?v=5";
+import { VoiceCallManager } from "./voice-call.js?v=6";
 
 function getCookie(name) {
   const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
