@@ -35,10 +35,17 @@
     height: 42px;
   }
 
-  .search-clear,
-  .sv-close {
+  .search-clear {
     width: 32px;
     height: 32px;
+  }
+
+  .sv-card {
+    --sv-btn: 32px;
+  }
+
+  .sheet-handle-area {
+    min-height: 38px;
   }
 
   .sv-orbit-btn {
@@ -137,21 +144,8 @@
     display: none;
   }
 
-  /* Preview lies flat, so it fits between the two control stacks */
-  .sv-card {
-    display: flex;
-    width: 100%;
-  }
-
   .sv-thumb-link {
-    flex: 0 0 116px;
-    height: 52px;
-  }
-
-  .sv-footer {
-    flex: 1;
-    min-width: 0;
-    padding-right: 44px;
+    height: 64px;
   }
 }
 

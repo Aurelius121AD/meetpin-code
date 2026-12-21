@@ -24,6 +24,14 @@ import {
   normalizeMembers,
   normalizeSpot,
 } from "./sanitize.js?v=1";
+import {
+  detectBrowser,
+  externalBrowserLink,
+  isLocationAlreadyAllowed,
+  locationSteps,
+  watchLocation,
+} from "./location.js?v=1";
+import { createMapPanels } from "./map-panels.js?v=1";
 import { VoiceCallManager } from "./voice-call.js?v=6";
 
 function getCookie(name) {
@@ -126,7 +134,7 @@ const state = {
   mapStyle: "satellite",
   is3D: true,
   isPickingPin: false,
-  watchId: null,
+  stopWatching: null,
   lastGpsSent: 0,
   voiceManager: null,
   callStartedAt: null,
@@ -173,9 +181,8 @@ const el = {
   mapTop: document.getElementById("mapTop"),
   mapBottom: document.getElementById("mapBottom"),
   mapSheet: document.getElementById("mapSheet"),
-  mapSheetHandle: document.getElementById("mapSheetHandle"),
   mapSheetMiniTitle: document.getElementById("mapSheetMiniTitle"),
-  mapSheetToggleText: document.getElementById("mapSheetToggleText"),
+  mapSheetMiniShare: document.getElementById("mapSheetMiniShare"),
   meetingSpotName: document.getElementById("meetingSpotName"),
   setPinBtn: document.getElementById("setPinBtn"),
   shareLocToggle: document.getElementById("shareLocToggle"),
@@ -211,6 +218,15 @@ const el = {
   cameraPreview: document.getElementById("cameraPreview"),
   flipCameraBtn: document.getElementById("flipCameraBtn"),
   snapPhotoBtn: document.getElementById("snapPhotoBtn"),
+  locationHelp: document.getElementById("locationHelp"),
+  locHelpTitle: document.getElementById("locHelpTitle"),
+  locHelpIntro: document.getElementById("locHelpIntro"),
+  locHelpSteps: document.getElementById("locHelpSteps"),
+  locHelpCloseBtn: document.getElementById("locHelpCloseBtn"),
+  locHelpOpenLink: document.getElementById("locHelpOpenLink"),
+  locHelpCopyBtn: document.getElementById("locHelpCopyBtn"),
+  locHelpRetryBtn: document.getElementById("locHelpRetryBtn"),
+  locHelpReloadBtn: document.getElementById("locHelpReloadBtn"),
   photoLightbox: document.getElementById("photoLightbox"),
   lightboxImg: document.getElementById("lightboxImg"),
   maintenanceOverlay: document.getElementById("maintenanceOverlay"),
@@ -218,7 +234,6 @@ const el = {
   prefsPrompt: document.getElementById("prefsPrompt"),
   prefsAllowBtn: document.getElementById("prefsAllowBtn"),
   prefsDeclineBtn: document.getElementById("prefsDeclineBtn"),
-  streetViewCard: document.getElementById("streetViewCard"),
   svCloseBtn: document.getElementById("svCloseBtn"),
   svOpenLink: document.getElementById("svOpenLink"),
   svDirLink: document.getElementById("svDirLink"),
@@ -467,10 +482,9 @@ async function endExpiredRoom() {
 /** Stops everything tied to the room and shows the lobby. Resolves once the call is closed. */
 function closeRoomUi() {
   state.roomCode = null;
-  if (state.watchId !== null) {
-    navigator.geolocation.clearWatch(state.watchId);
-    state.watchId = null;
-  }
+  state.stopWatching?.();
+  state.stopWatching = null;
+  closeLocationHelp();
   clearInterval(state.tickerInterval);
   clearTimeout(state.rejoinTimer);
   state.rejoinTimer = null;
@@ -481,10 +495,13 @@ function closeRoomUi() {
 
   closeLiveCamera();
   el.photoLightbox.classList.add("hidden");
-  el.streetViewCard.classList.add("hidden");
+  closeSearchResults();
+  el.placeSearchInput.value = "";
+  el.clearSearchBtn.classList.add("hidden");
+  panels.reset();
   exitPinpointMode();
   el.shareLocToggle.checked = false;
-  el.shareLocLabel.textContent = "Sharing Location: OFF";
+  setShareLabel("Sharing Location: OFF");
 
   // Clear markers & reset UI to Lobby
   for (const item of memberMarkers.values()) item.marker.remove();
@@ -527,13 +544,19 @@ function initMap() {
 
   // Tap any spot on the map to pop up the bottom-left 360° Street View preview card
   map.on("click", (e) => {
-    if (state.isPickingPin) return;
-    showStreetViewCard(e.lngLat.lat, e.lngLat.lng, "Selected Spot");
+    if (closeSearchResults() || state.isPickingPin) return;
+    showStreetViewCard(e.lngLat.lat, e.lngLat.lng, "This spot");
   });
+  // Dragging the map means the user is done with the list
+  map.on("dragstart", closeSearchResults);
 
-  locateMeLocally(true);
+  // Never prompt just for entering a room: a surprised "Don't Allow" blocks sharing later
+  isLocationAlreadyAllowed().then((allowed) => {
+    if (allowed) locateMeLocally(true);
+  });
 }
 
+const panels = createMapPanels();
 let svCoords = null;
 
 function latLngToTile(lat, lng, zoom) {
@@ -544,7 +567,7 @@ function latLngToTile(lat, lng, zoom) {
   return { x, y };
 }
 
-function showStreetViewCard(lat, lng, title = "Selected Spot") {
+function showStreetViewCard(lat, lng, title = "This spot") {
   svCoords = { lat, lng };
   const tile = latLngToTile(lat, lng, 19);
   el.svThumbImg.src = `https://mt1.google.com/vt/lyrs=y&x=${tile.x}&y=${tile.y}&z=19&scale=2`;
@@ -553,7 +576,7 @@ function showStreetViewCard(lat, lng, title = "Selected Spot") {
     el.svDirLink.href = `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`;
   }
   el.svTitle.textContent = title;
-  el.streetViewCard.classList.remove("hidden");
+  panels.showCard();
 }
 
 function renderMyLocalDot(lat, lng) {
@@ -571,15 +594,25 @@ function renderMyLocalDot(lat, lng) {
 
 function locateMeLocally(flyToMe = true) {
   if (!("geolocation" in navigator)) return;
+  const onPosition = (pos) => {
+    const { latitude: lat, longitude: lng } = pos.coords;
+    renderMyLocalDot(lat, lng);
+    if (flyToMe && map) {
+      map.flyTo({ center: [lng, lat], zoom: 16, pitch: state.is3D ? 55 : 0, duration: 850 });
+    }
+  };
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      const { latitude: lat, longitude: lng } = pos.coords;
-      renderMyLocalDot(lat, lng);
-      if (flyToMe && map) {
-        map.flyTo({ center: [lng, lat], zoom: 16, pitch: state.is3D ? 55 : 0, duration: 850 });
-      }
+    onPosition,
+    (err) => {
+      const retry = () => locateMeLocally(flyToMe); // only shows me the dot, never starts sharing
+      if (err.code === 1) return openLocationHelp("denied", retry);
+      // Weak GPS: a Wi-Fi/cell estimate is still useful
+      navigator.geolocation.getCurrentPosition(
+        onPosition,
+        (e) => openLocationHelp(e.code === 1 ? "denied" : "trouble", retry),
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+      );
     },
-    () => {},
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
   );
 }
@@ -591,6 +624,7 @@ function enterPinpointMode(suggestedLabel = "Meeting Spot") {
   el.centerCrosshair.classList.remove("hidden");
   el.pinPickBanner.classList.remove("hidden");
   el.mapSheet.classList.add("hidden");
+  panels.foldCard();
 }
 
 function exitPinpointMode() {
@@ -625,7 +659,20 @@ async function confirmPinpointSpot() {
   showToast(`Meeting Spot set: ${label}`);
 }
 
+let searchId = 0;
+
+/** Hides the list and drops any search still loading, so it cannot reopen it. Returns whether it was open. */
+function closeSearchResults() {
+  clearTimeout(searchDebounceTimer);
+  searchId++;
+  const wasOpen = !el.searchResults.classList.contains("hidden");
+  el.searchResults.classList.add("hidden");
+  if (wasOpen) el.placeSearchInput.blur(); // puts the phone keyboard away too
+  return wasOpen;
+}
+
 async function searchPlacesFree(query) {
+  const id = ++searchId;
   const q = query.trim();
   if (q.length < 2) {
     el.searchResults.classList.add("hidden");
@@ -688,6 +735,8 @@ async function searchPlacesFree(query) {
     } catch {}
   }
 
+  if (id !== searchId) return; // cleared, closed or typed again meanwhile
+
   // Sort strictly from nearest to farthest from user's location
   items.sort((a, b) => a.distKm - b.distKm);
   items = items.slice(0, 6);
@@ -706,7 +755,7 @@ async function searchPlacesFree(query) {
       btn.className = "search-item";
       btn.innerHTML = `<span class="search-item-title">${escapeHtml(item.title)} <span style="color:#0284c7;font-size:11px;font-weight:800;">• ${distLabel}</span></span><span class="search-item-sub">${escapeHtml(item.subtitle)}</span>`;
       btn.addEventListener("click", () => {
-        el.searchResults.classList.add("hidden");
+        closeSearchResults();
         el.placeSearchInput.value = item.title;
         el.clearSearchBtn.classList.remove("hidden");
         if (map) {
@@ -766,11 +815,11 @@ function updateConnectionLines() {
 function renderMeetingSpot() {
   if (!state.meetingSpot) {
     el.meetingSpotName.textContent = "Not set yet";
-    el.mapSheetMiniTitle.textContent = "Meeting Spot • Not set";
+    el.mapSheetMiniTitle.textContent = "No meeting spot yet";
     return;
   }
   el.meetingSpotName.textContent = state.meetingSpot.label;
-  el.mapSheetMiniTitle.textContent = `Meeting Spot: ${state.meetingSpot.label}`;
+  el.mapSheetMiniTitle.textContent = state.meetingSpot.label;
 
   if (!meetingMarker && map) {
     const wrap = document.createElement("div");
@@ -902,7 +951,7 @@ function visibleMapPadding() {
 
   // Phones and tablets in portrait: controls span the width, above and below
   if (top.width > box.width * 0.6) {
-    const pad = { top: top.bottom - box.top + edge, bottom: box.bottom - bottom.top + 30, left: edge, right: edge };
+    const pad = { top: Math.max(0, top.bottom - box.top) + edge, bottom: box.bottom - bottom.top + 30, left: edge, right: edge };
     return box.height - pad.top - pad.bottom > 80 ? pad : edge;
   }
   // Landscape and PC: controls sit at the side
@@ -1128,8 +1177,13 @@ function bindRoomEvents() {
   el.clearSearchBtn.addEventListener("click", () => {
     el.placeSearchInput.value = "";
     el.clearSearchBtn.classList.add("hidden");
-    el.searchResults.classList.add("hidden");
+    closeSearchResults();
   });
+  el.placeSearchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeSearchResults();
+  });
+  // Tapping back into the box brings the list back
+  el.placeSearchInput.addEventListener("focus", (e) => searchPlacesFree(e.target.value));
 
   // Set Meeting Pin (Grab-style free pinpoint crosshair)
   el.setPinBtn.addEventListener("click", () => enterPinpointMode(state.meetingSpot?.label || "Meeting Spot"));
@@ -1173,27 +1227,13 @@ function bindRoomEvents() {
   });
   el.fitAllBtn.addEventListener("click", fitAllOnMap);
 
-  // 60fps Map Sheet Collapse
-  const setCollapsed = (c) => {
-    el.mapSheet.classList.toggle("collapsed", c);
-    el.mapSheetToggleText.textContent = c ? "Show ▴" : "Hide ▾";
-  };
-  el.mapSheetHandle.addEventListener("click", () => setCollapsed(!el.mapSheet.classList.contains("collapsed")));
-  let startY = null;
-  el.mapSheetHandle.addEventListener("touchstart", (e) => (startY = e.touches[0].clientY), { passive: true });
-  el.mapSheetHandle.addEventListener("touchend", (e) => {
-    if (startY === null) return;
-    const dy = e.changedTouches[0].clientY - startY;
-    startY = null;
-    if (dy > 24) setCollapsed(true);
-    else if (dy < -24) setCollapsed(false);
-  }, { passive: true });
-
   // Live Location Sharing Toggle
   el.shareLocToggle.addEventListener("change", () => {
     if (el.shareLocToggle.checked) startLocationSharing();
     else stopLocationSharing();
   });
+
+  bindLocationHelp();
 
   // Group Chat & Quick Pings
   el.chatForm.addEventListener("submit", async (e) => {
@@ -1234,7 +1274,7 @@ function bindRoomEvents() {
   el.chatLeaveCallBtn.addEventListener("click", () => state.voiceManager.leave());
 
   // Bottom-left 360° Street View preview controls
-  el.svCloseBtn?.addEventListener("click", () => el.streetViewCard.classList.add("hidden"));
+  el.svCloseBtn?.addEventListener("click", panels.hideCard);
   el.svOrbitBtn?.addEventListener("click", () => {
     if (!svCoords || !map) return;
     map.flyTo({
@@ -1340,44 +1380,108 @@ async function snapAndSendPhoto() {
   }
 }
 
+/** Shown in the meeting panel, and in its folded bar so sharing is never out of sight. */
+function setShareLabel(text) {
+  el.shareLocLabel.textContent = text;
+  el.mapSheetMiniShare.textContent = text;
+  el.mapSheetMiniShare.classList.toggle("on", text.endsWith("ON"));
+}
+
 function startLocationSharing() {
   if (!("geolocation" in navigator)) {
-    showToast("GPS not supported in this browser");
     el.shareLocToggle.checked = false;
+    openLocationHelp("denied");
     return;
   }
-  el.shareLocLabel.textContent = "Sharing Location: ON";
+  state.stopWatching?.();
+  el.shareLocToggle.checked = true;
+  setShareLabel("Finding your location…");
+  state.lastGpsSent = 0; // send the first position right away
   let firstFix = true;
 
-  state.watchId = navigator.geolocation.watchPosition(
-    async (pos) => {
-      const now = Date.now();
-      const { latitude: lat, longitude: lng } = pos.coords;
+  state.stopWatching = watchLocation({
+    onFix: (lat, lng) => {
       renderMyLocalDot(lat, lng);
-      if (firstFix && map) {
+      if (firstFix) {
         firstFix = false;
-        map.flyTo({ center: [lng, lat], zoom: 16, pitch: state.is3D ? 55 : 0, duration: 850 });
+        setShareLabel("Sharing Location: ON");
+        closeLocationHelp();
+        map?.flyTo({ center: [lng, lat], zoom: 16, pitch: state.is3D ? 55 : 0, duration: 850 });
       }
+      const now = Date.now();
       if (now - state.lastGpsSent < MEETPIN_CONFIG.gpsUpdateIntervalMs) return;
       state.lastGpsSent = now;
-      await updateMember(state.roomCode, state.myPeerId, { sharing: true, lat, lng });
+      updateMember(state.roomCode, state.myPeerId, { sharing: true, lat, lng }).catch((err) =>
+        console.warn("Could not send location:", err)
+      );
     },
-    (err) => {
-      showToast(`GPS error: ${err.message}`);
+    onDenied: () => {
       stopLocationSharing();
+      openLocationHelp("denied");
     },
-    { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
-  );
+    onTrouble: () => openLocationHelp("trouble"),
+  });
 }
 
 async function stopLocationSharing() {
-  if (state.watchId !== null) {
-    navigator.geolocation.clearWatch(state.watchId);
-    state.watchId = null;
-  }
+  state.stopWatching?.();
+  state.stopWatching = null;
   el.shareLocToggle.checked = false;
-  el.shareLocLabel.textContent = "Sharing Location: OFF";
+  setShareLabel("Sharing Location: OFF");
   await updateMember(state.roomCode, state.myPeerId, { sharing: false, lat: null, lng: null });
+}
+
+let retryLocation = startLocationSharing;
+
+/** reason: "denied" (refused, sharing is off) or "trouble" (allowed, but no position yet). */
+function openLocationHelp(reason, retry = startLocationSharing) {
+  retryLocation = retry;
+  const browser = detectBrowser();
+  const outside = browser.inApp ? externalBrowserLink(browser.os, window.location.href) : null;
+
+  el.locHelpTitle.textContent = reason === "denied" ? "Location is blocked" : "Still finding you…";
+  el.locHelpIntro.textContent = browser.inApp
+    ? "You opened MeetPin inside another app, and its built-in browser is not giving us your location."
+    : reason === "denied"
+    ? `${browser.name === "your browser" ? "Your browser" : browser.name} is not allowing MeetPin to see your location. Here is how to turn it on:`
+    : "Your device has not found its position yet. Moving near a window or outdoors helps. If it takes long, check these:";
+
+  el.locHelpSteps.replaceChildren(
+    ...locationSteps(browser).map((step) => {
+      const li = document.createElement("li");
+      li.textContent = step;
+      return li;
+    })
+  );
+  el.locHelpOpenLink.classList.toggle("hidden", !outside);
+  if (outside) {
+    el.locHelpOpenLink.href = outside;
+    el.locHelpOpenLink.textContent = `Open in ${browser.os === "ios" ? "Safari" : "browser"}`;
+  }
+  el.locHelpCopyBtn.classList.toggle("hidden", !browser.inApp);
+  el.locHelpReloadBtn.classList.toggle("hidden", browser.inApp);
+  el.locationHelp.classList.remove("hidden");
+}
+
+function closeLocationHelp() {
+  el.locationHelp.classList.add("hidden");
+}
+
+function bindLocationHelp() {
+  el.locHelpCloseBtn.addEventListener("click", closeLocationHelp);
+  el.locHelpRetryBtn.addEventListener("click", () => {
+    closeLocationHelp();
+    retryLocation();
+  });
+  el.locHelpReloadBtn.addEventListener("click", () => window.location.reload());
+  el.locHelpCopyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      showToast("Room link copied! Paste it in your browser.");
+    } catch {
+      showToast(`Open your browser and join room ${state.roomCode}`);
+    }
+  });
 }
 
 subscribeMaintenance((isMaintenance, message) => {

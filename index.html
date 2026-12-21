@@ -20,8 +20,8 @@
   <!-- Turf.js (Distance & ETA math) -->
   <script src="https://unpkg.com/@turf/turf@7.5.1/turf.min.js" integrity="sha384-fGlxiSRJe28xk/Jqxiwk1lJzlwiZLAfpkOuvvnvBwtEyeDyoBW86I0nQK4OLmZ5M" crossorigin="anonymous"></script>
 
-  <link rel="stylesheet" href="./static/css/styles.css?v=10" />
-  <link rel="stylesheet" href="./static/css/responsive.css?v=1" />
+  <link rel="stylesheet" href="./static/css/styles.css?v=11" />
+  <link rel="stylesheet" href="./static/css/responsive.css?v=2" />
 </head>
 <body>
   <!-- =====================================================================
@@ -93,6 +93,8 @@
           </div>
         </header>
 
+        <!-- Search and map options fold away together -->
+        <div id="mapTopBody" class="map-top-body foldable">
         <!-- Location Search & Pinpoint Picker Overlay (Shown when setting pin or searching) -->
         <div id="searchWrap" class="search-wrap">
           <div class="search-box">
@@ -121,6 +123,10 @@
             <span id="mapVoiceText">Voice Call</span>
           </button>
         </div>
+        </div>
+        <button id="mapTopHandle" class="top-grip" type="button" aria-expanded="true" aria-controls="mapTopBody">
+          <span id="mapTopToggleText">Hide ▴</span>
+        </button>
       </div>
 
       <!-- Grab-Style Center Crosshair Pinpoint Mode -->
@@ -136,8 +142,10 @@
 
       <!-- Everything below the map stacks here -->
       <div id="mapBottom" class="map-bottom">
+        <div class="map-bottom-row">
         <!-- Google Maps-Style Bottom-Left 360° Street View Preview Card -->
         <div id="streetViewCard" class="sv-card hidden" role="region" aria-label="360 Street View preview">
+          <button id="svFoldBtn" class="sv-fold" type="button" aria-expanded="true" aria-label="Hide preview picture"><span aria-hidden="true">▾</span></button>
           <button id="svCloseBtn" class="sv-close" type="button" aria-label="Close Street View preview">✕</button>
           <a id="svOpenLink" class="sv-thumb-link" href="#" target="_blank" rel="noopener noreferrer">
             <img id="svThumbImg" class="sv-thumb" alt="Location preview" />
@@ -150,6 +158,11 @@
               <button id="svOrbitBtn" class="sv-orbit-btn" type="button">3D</button>
             </div>
           </div>
+        </div>
+          <button id="fullMapBtn" class="full-map-btn" type="button" aria-pressed="false" aria-label="Full map" title="Full map">
+            <svg class="icon-expand" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+            <svg class="icon-shrink" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5"/></svg>
+          </button>
         </div>
 
         <div id="pinPickBanner" class="pin-pick-banner hidden">
@@ -165,15 +178,18 @@
 
         <!-- Collapsible Bottom Map Control Card (Pure GPU 60fps translate3d) -->
         <div id="mapSheet" class="map-sheet">
-          <div id="mapSheetHandle" class="sheet-handle-area" role="button" tabindex="0">
-            <div class="sheet-handle"></div>
-            <div class="sheet-handle-row">
-              <span id="mapSheetMiniTitle" class="sheet-mini-title">Meeting Spot</span>
+          <button id="mapSheetHandle" class="sheet-handle-area" type="button" aria-expanded="true" aria-controls="mapSheetBody">
+            <span class="sheet-handle"></span>
+            <span class="sheet-handle-row">
+              <span class="sheet-mini">
+                <span id="mapSheetMiniTitle" class="sheet-mini-title">Meeting Spot</span>
+                <span id="mapSheetMiniShare" class="sheet-mini-share">Sharing Location: OFF</span>
+              </span>
               <span id="mapSheetToggleText" class="sheet-toggle-chip">Hide ▾</span>
-            </div>
-          </div>
+            </span>
+          </button>
 
-          <div class="map-sheet-body">
+          <div id="mapSheetBody" class="map-sheet-body foldable">
             <!-- Tap any friend or Meeting Spot to auto-zoom right to them -->
             <div id="memberJumpRow" class="member-jump-row"></div>
 
@@ -311,6 +327,24 @@
     </div>
   </div>
 
+  <!-- How to turn on location, with steps for the user's own browser -->
+  <div id="locationHelp" class="media-modal hidden" role="dialog" aria-modal="true" aria-labelledby="locHelpTitle">
+    <div class="media-modal-card loc-help-card">
+      <div class="media-modal-header">
+        <strong id="locHelpTitle">Location is blocked</strong>
+        <button id="locHelpCloseBtn" class="btn-ghost-sky" type="button">Close ✕</button>
+      </div>
+      <p id="locHelpIntro" class="loc-help-intro"></p>
+      <ol id="locHelpSteps" class="loc-help-steps"></ol>
+      <div class="loc-help-actions">
+        <a id="locHelpOpenLink" class="btn-primary hidden" href="#">Open in browser</a>
+        <button id="locHelpCopyBtn" class="btn-secondary hidden" type="button">Copy room link</button>
+        <button id="locHelpReloadBtn" class="btn-primary" type="button">Refresh page</button>
+        <button id="locHelpRetryBtn" class="btn-secondary" type="button">Try again</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Lightbox for Full-Screen Photo View -->
   <div id="photoLightbox" class="media-modal hidden" role="dialog" aria-modal="true">
     <img id="lightboxImg" class="lightbox-img" alt="Shared photo" />
@@ -341,6 +375,6 @@
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./static/js/app.js?v=13"></script>
+  <script type="module" src="./static/js/app.js?v=14"></script>
 </body>
 </html>
