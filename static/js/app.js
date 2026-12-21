@@ -31,7 +31,7 @@ import {
   locationSteps,
   watchLocation,
 } from "./location.js?v=1";
-import { createMapPanels } from "./map-panels.js?v=1";
+import { createMapPanels } from "./map-panels.js?v=2";
 import { VoiceCallManager } from "./voice-call.js?v=6";
 
 function getCookie(name) {
@@ -1384,7 +1384,9 @@ async function snapAndSendPhoto() {
 function setShareLabel(text) {
   el.shareLocLabel.textContent = text;
   el.mapSheetMiniShare.textContent = text;
-  el.mapSheetMiniShare.classList.toggle("on", text.endsWith("ON"));
+  const on = text.endsWith("ON");
+  el.mapSheetMiniShare.classList.toggle("on", on);
+  el.roomApp.classList.toggle("is-sharing", on);
 }
 
 function startLocationSharing() {

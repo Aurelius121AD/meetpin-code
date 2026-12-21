@@ -126,11 +126,10 @@ function makeDismissible(card, onDismiss) {
 
 export function createMapPanels() {
   const byId = (id) => document.getElementById(id);
-  const mapView = byId("mapView");
+  const roomApp = byId("roomApp");
   const card = byId("streetViewCard");
   const cardFoldBtn = byId("svFoldBtn");
   const fullMapBtn = byId("fullMapBtn");
-  let sheetWasOpen = true;
 
   const setCardFolded = (folded) => {
     card.classList.toggle("folded", folded);
@@ -160,31 +159,50 @@ export function createMapPanels() {
     },
   });
 
+  const isFull = () => roomApp.classList.contains("full-map");
+
+  /** Hides every control but the way back, and the browser's own bars where it lets us. */
   const setFullMap = (full) => {
-    if (mapView.classList.contains("full-map") === full) return;
-    mapView.classList.toggle("full-map", full);
-    byId("mapTop").inert = full;
+    if (isFull() === full) return;
+    roomApp.classList.toggle("full-map", full);
     fullMapBtn.setAttribute("aria-pressed", String(full));
-    const label = full ? "Show controls" : "Full map";
+    const label = full ? "Exit full screen" : "Full screen map";
     fullMapBtn.setAttribute("aria-label", label);
     fullMapBtn.title = label;
     if (full) {
-      sheetWasOpen = sheet.isOpen();
       hideCard();
-      sheet.setOpen(false);
-    } else {
-      sheet.setOpen(sheetWasOpen);
+      enterBrowserFullscreen();
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  };
+
+  // iPhones have no full screen for web pages: there only MeetPin's own controls hide
+  const enterBrowserFullscreen = async () => {
+    try {
+      await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
+      if (!isFull() && document.fullscreenElement) await document.exitFullscreen();
+    } catch {
+      // refused by the browser: the controls are hidden all the same
     }
   };
 
   const hideCard = () => card.classList.add("hidden");
 
   cardFoldBtn.addEventListener("click", () => setCardFolded(!card.classList.contains("folded")));
-  fullMapBtn.addEventListener("click", () => setFullMap(!mapView.classList.contains("full-map")));
+  fullMapBtn.addEventListener("click", () => setFullMap(!isFull()));
+  // Leaving the browser's full screen (Android back, Esc) brings the controls back too
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) setFullMap(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setFullMap(false);
+  });
   makeDismissible(card, hideCard);
 
   return {
     showCard() {
+      if (isFull()) return; // a stray tap must not cover the clean map
       card.classList.remove("hidden");
       setCardFolded(false);
     },

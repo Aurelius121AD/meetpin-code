@@ -443,14 +443,39 @@ input {
   padding-block: 7px;
 }
 
-/* Full map: only the folded meeting bar and the way back stay */
-.map-top {
-  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.26s;
+/* Full screen: the map alone, plus the button that leads back */
+#roomApp.full-map {
+  display: block;
 }
 
-.full-map .map-top {
-  transform: translate3d(0, calc(-100% - 40px), 0);
-  visibility: hidden;
+#roomApp.full-map #mapView {
+  display: block;
+  height: 100%;
+}
+
+#roomApp.full-map :is(.bottom-nav, #chatView, #callView, .map-top, .map-sheet, .sv-card, .maplibregl-ctrl-top-right) {
+  display: none;
+}
+
+#roomApp.full-map .map-bottom {
+  bottom: calc(44px + var(--safe-bottom)); /* clear of the map credit */
+  left: auto;
+  right: calc(12px + var(--safe-right));
+  width: auto;
+  margin: 0;
+}
+
+/* Sharing stays noticeable with everything else hidden */
+.full-map.is-sharing .full-map-btn::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--white);
+  border-radius: 50%;
+  background: var(--live-green);
 }
 
 .map-bottom-row {
@@ -468,6 +493,7 @@ input {
 }
 
 .full-map-btn {
+  position: relative;
   flex: 0 0 44px;
   height: 44px;
   margin-left: auto;
@@ -494,7 +520,6 @@ input {
 
 @media (prefers-reduced-motion: reduce) {
   .foldable,
-  .map-top,
   .sv-card {
     transition: none;
   }
