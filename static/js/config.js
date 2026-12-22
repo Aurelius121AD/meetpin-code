@@ -10,6 +10,9 @@ export const MEETPIN_CONFIG = {
   defaultZoom: 14,
   gpsUpdateIntervalMs: 4000,
   avgTravelSpeedKmh: 22,
+  // TomTom key from https://my.tomtom.com/ (free: 20,000 routes a month, no card). Everyone can see it
+  // in this public page, so never add a card or prepaid credit to that account. Empty = OpenStreetMap routes.
+  tomtomKey: "4SUfjRqePlAmPV7YFon4Hec6f73OAQ8s",
   rtcConfig: {
     iceServers: [
       { urls: "stun:stun.l.google.com:19302" },

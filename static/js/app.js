@@ -1,4 +1,4 @@
-import { MEETPIN_CONFIG } from "./config.js?v=5";
+import { MEETPIN_CONFIG } from "./config.js?v=6";
 import {
   createRoom,
   deleteRoom,
@@ -32,7 +32,8 @@ import {
   watchLocation,
 } from "./location.js?v=1";
 import { createMapPanels } from "./map-panels.js?v=3";
-import { createRoutePlanner } from "./routing.js?v=1";
+import { createRouteSource } from "./route-sources.js?v=1";
+import { createRoutePlanner } from "./routing.js?v=2";
 import { VoiceCallManager } from "./voice-call.js?v=6";
 
 function getCookie(name) {
@@ -184,6 +185,7 @@ const el = {
   mapSheet: document.getElementById("mapSheet"),
   mapSheetMiniTitle: document.getElementById("mapSheetMiniTitle"),
   routeRow: document.getElementById("routeRow"),
+  routeCredit: document.getElementById("routeCredit"),
   mapSheetMiniShare: document.getElementById("mapSheetMiniShare"),
   meetingSpotName: document.getElementById("meetingSpotName"),
   setPinBtn: document.getElementById("setPinBtn"),
@@ -776,7 +778,11 @@ async function searchPlacesFree(query) {
   el.searchResults.classList.remove("hidden");
 }
 
-const routePlanner = createRoutePlanner({ onRoute: () => renderMembersOnMap() });
+const routeSource = createRouteSource({ tomtomKey: MEETPIN_CONFIG.tomtomKey });
+const routePlanner = createRoutePlanner({
+  onRoute: () => renderMembersOnMap(),
+  fetchRoutes: routeSource.fetchRoutes,
+});
 
 /** White chevron that points along the route, drawn here so no image file is needed. */
 function routeArrowImage() {
@@ -801,8 +807,6 @@ function ensureLinesLayer() {
   map.addSource("friend-lines", {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
-    attribution:
-      'Routes &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a>, Valhalla',
   });
   // kind: "mine" (the way I chose), "option" (my other ways), "friend", "straight" (no road route)
   const addLine = (id, kind, paint) =>
@@ -849,19 +853,30 @@ function routeOf(m) {
 }
 
 function updateConnectionLines() {
-  if (!map || !map.getSource("friend-lines")) return;
+  const source = map?.getSource("friend-lines");
+  if (!source) return;
   const features = [];
+  const usedSources = new Set();
   const add = (line, kind, index = 0) =>
     features.push({ type: "Feature", properties: { kind, index }, geometry: { type: "LineString", coordinates: line } });
 
   for (const m of Object.values(state.members)) {
     const route = routeOf(m);
     if (!route) continue;
+    route.options.forEach((o) => usedSources.add(o.source));
     if (route.options.length === 0) add(route.line, "straight");
     else if (m.id !== state.myPeerId) add(route.line, "friend");
     else route.options.forEach((o, i) => add(o.line, i === route.chosen ? "mine" : "option", i));
   }
-  map.getSource("friend-lines").setData({ type: "FeatureCollection", features });
+  // The map's credit line reads this again each time the data changes
+  const credit = usedSources.size ? `Routes ${[...usedSources].map(routeSource.credit).join(", ")}` : "";
+  source.attribution = credit || undefined;
+  el.routeCredit.classList.toggle("hidden", !credit);
+  if (el.routeCredit.dataset.shown !== credit) {
+    el.routeCredit.dataset.shown = credit;
+    el.routeCredit.innerHTML = credit; // fixed links; TomTom's own text is escaped in route-sources.js
+  }
+  source.setData({ type: "FeatureCollection", features });
 }
 
 /** Buttons for my ways to the meeting spot, shortest first. */

@@ -11,7 +11,7 @@ Create a temporary meetup room in 1 tap (no account needed), share the link with
 - **Realtime Sync & Signaling:** Firebase Realtime Database (Spark Plan, `/meetpin_rooms/{roomCode}`)
 - **Voice Call:** WebRTC (`RTCPeerConnection`) + Google Public STUN
 - **Hosting:** Vercel and GitHub Pages (free HTTPS required for GPS & Microphone)
-- **Road routes:** free OpenStreetMap routing server (Valhalla, run by FOSSGIS), with up to three choices, shortest first. It receives the coordinates of a member and of the meeting spot, never names or room codes. If it is down, a dashed straight line is shown.
+- **Road routes:** TomTom Routing API with live traffic (free: 20,000 routes a month per account, no card), with up to three choices, shortest first. Without a key, when the free routes run out, or if TomTom is down, MeetPin uses the free OpenStreetMap server instead (Valhalla, run by FOSSGIS). Both receive the coordinates of a member and of the meeting spot, never names or room codes. If both are down, a dashed straight line is shown. Set the key as `tomtomKey` in `static/js/config.js`; it is public, so keep that TomTom account without a card or prepaid credit.
 
 ## Run locally
 Serve the folder over HTTP, then open http://localhost:8000 (it uses the live Firebase database):

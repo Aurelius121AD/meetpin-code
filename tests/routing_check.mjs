@@ -1,6 +1,7 @@
 // Checks route trimming and how often routes are requested. Run: node tests/routing_check.mjs
 import assert from "node:assert/strict";
-import { createRoutePlanner, decodePolyline, trimRoute } from "../static/js/routing.js";
+import { decodePolyline } from "../static/js/route-sources.js";
+import { createRoutePlanner, trimRoute } from "../static/js/routing.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const spot = [120.6, 15.14];

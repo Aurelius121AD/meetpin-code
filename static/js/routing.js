@@ -1,13 +1,11 @@
 /**
- * Road routes from each member to the meeting spot, from the free OpenStreetMap
- * routing server (Valhalla, run by FOSSGIS). It is shared by everyone, so requests are few: at most one per
- * MIN_GAP_MS, and only when someone leaves their route or the meeting spot moves.
+ * Road routes from each member to the meeting spot (see route-sources.js for where they come from).
+ * The sources are free but limited, so requests are few: at most one per MIN_GAP_MS, and only
+ * when someone leaves their route or the meeting spot moves.
  * In between, the route already loaded is trimmed as the person moves along it.
  */
-const ROUTE_URL = "https://valhalla1.openstreetmap.de/route";
 const MIN_GAP_MS = 1500;
 const RETRY_MS = 60000;
-const TIMEOUT_MS = 12000;
 const OFF_ROUTE_M = 70;
 const SAME_ROAD_M = 30;
 const MIN_ROUTE_M = 60;
@@ -49,8 +47,11 @@ export function trimRoute(line, point) {
   return { away: best.away, line: [best.at, ...line.slice(best.index + 1)] };
 }
 
-/** onRoute: called when new routes have arrived and the map should be redrawn. */
-export function createRoutePlanner({ onRoute, fetchRoutes = fetchRoadRoutes }) {
+/**
+ * onRoute: called when new routes have arrived and the map should be redrawn.
+ * fetchRoutes(from, to, choices): resolves to [{ line, metres, seconds, source }].
+ */
+export function createRoutePlanner({ onRoute, fetchRoutes }) {
   const plans = new Map(); // member id -> { destination, options, chosen, slack }
   const wanted = new Map(); // member id -> { from, to, choices }, waiting for its turn
   const failed = new Map(); // member id -> { destination, until }: no new request before then
@@ -111,7 +112,7 @@ export function createRoutePlanner({ onRoute, fetchRoutes = fetchRoadRoutes }) {
         const { away, line } = trimRoute(option.line, from);
         const full = [from, ...line, to];
         const left = lengthOf(full);
-        return { away, line: full, metres: left, seconds: (option.seconds * left) / option.metres };
+        return { away, line: full, metres: left, seconds: (option.seconds * left) / option.metres, source: option.source };
       });
       const allowed = OFF_ROUTE_M + plan.slack;
       if (options[plan.chosen].away > allowed) {
@@ -139,54 +140,4 @@ export function createRoutePlanner({ onRoute, fetchRoutes = fetchRoadRoutes }) {
       failed.clear();
     },
   };
-}
-
-/** Google's polyline format with 6 decimals, as [lng, lat] pairs. */
-export function decodePolyline(text) {
-  const line = [];
-  let i = 0;
-  let lat = 0;
-  let lng = 0;
-  const number = () => {
-    let result = 0;
-    let shift = 0;
-    let byte;
-    do {
-      byte = text.charCodeAt(i++) - 63;
-      result |= (byte & 31) << shift;
-      shift += 5;
-    } while (byte >= 32);
-    return result & 1 ? ~(result >> 1) : result >> 1;
-  };
-  while (i < text.length) {
-    lat += number();
-    lng += number();
-    line.push([lng / 1e6, lat / 1e6]);
-  }
-  return line;
-}
-
-async function fetchRoadRoutes(from, to, choices) {
-  const point = ([lon, lat]) => ({ lon: Number(lon.toFixed(5)), lat: Number(lat.toFixed(5)) });
-  const query = {
-    locations: [point(from), point(to)],
-    costing: "auto",
-    alternates: choices ? 2 : 0,
-    units: "kilometers",
-    directions_type: "none",
-  };
-  const res = await fetch(`${ROUTE_URL}?json=${encodeURIComponent(JSON.stringify(query))}`, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`Routing server answered ${res.status}`);
-  const data = await res.json();
-  const routes = [data, ...(data.alternates || [])]
-    .map(({ trip }) => ({
-      line: decodePolyline(String(trip?.legs?.[0]?.shape || "")),
-      metres: Number(trip?.summary?.length) * 1000,
-      seconds: Number(trip?.summary?.time),
-    }))
-    .filter((o) => o.metres > 0 && o.seconds > 0 && o.line.length > 1 && o.line.flat().every(Number.isFinite));
-  if (routes.length === 0) throw new Error("No road route found");
-  return routes;
 }

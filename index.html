@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <!-- Keep in step with vercel.json, which sends the same policy as a header -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google.com https://tiles.openfreemap.org; connect-src 'self' https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.google.com https://tiles.openfreemap.org https://photon.komoot.io https://nominatim.openstreetmap.org https://valhalla1.openstreetmap.de; worker-src blob:; media-src 'self' blob:; frame-src https://*.firebasedatabase.app; object-src 'none'; base-uri 'none'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.google.com https://tiles.openfreemap.org; connect-src 'self' https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.google.com https://tiles.openfreemap.org https://photon.komoot.io https://nominatim.openstreetmap.org https://api.tomtom.com https://valhalla1.openstreetmap.de; worker-src blob:; media-src 'self' blob:; frame-src https://*.firebasedatabase.app; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>MeetPin — Temporary Meetup Rooms (Live Map, Chat & Voice)</title>
 
@@ -20,7 +20,7 @@
   <!-- Turf.js (Distance & ETA math) -->
   <script src="https://unpkg.com/@turf/turf@7.5.1/turf.min.js" integrity="sha384-fGlxiSRJe28xk/Jqxiwk1lJzlwiZLAfpkOuvvnvBwtEyeDyoBW86I0nQK4OLmZ5M" crossorigin="anonymous"></script>
 
-  <link rel="stylesheet" href="./static/css/styles.css?v=13" />
+  <link rel="stylesheet" href="./static/css/styles.css?v=14" />
   <link rel="stylesheet" href="./static/css/responsive.css?v=3" />
   <link rel="stylesheet" href="./static/css/motion.css?v=1" />
 </head>
@@ -204,6 +204,8 @@
 
             <!-- My ways to the Meeting Spot, shortest first -->
             <div id="routeRow" class="route-row hidden" role="group" aria-label="Choose your route"></div>
+            <!-- Shown here too: on phones this panel covers the map's own credit line -->
+            <div id="routeCredit" class="route-credit hidden"></div>
 
             <div class="share-loc-bar">
               <div class="share-loc-text">
@@ -379,6 +381,6 @@
   <!-- Toast notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./static/js/app.js?v=16"></script>
+  <script type="module" src="./static/js/app.js?v=17"></script>
 </body>
 </html>
