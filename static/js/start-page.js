@@ -1,8 +1,9 @@
 /** Start page: name, room time, auto leave and room code. Knows nothing about the room itself. */
-import { savedName, wantsMemory } from "./device-memory.js?v=20";
-import { isValidRoomCode } from "./sanitize.js?v=20";
-import { $, setText } from "./room-state.js?v=20";
-import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=20";
+import { savedName, wantsMemory } from "./device-memory.js?v=21";
+import { isSimple, onModeChange } from "./mode.js?v=21";
+import { isValidRoomCode } from "./sanitize.js?v=21";
+import { $, setText } from "./room-state.js?v=21";
+import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=21";
 
 export const DAY_MINUTES = 24 * 60;
 export const AUTO_LEAVE_TIMES = {
@@ -44,8 +45,14 @@ export function createStartPage({ onStart, onJoin }) {
   };
 
   const renderButtons = () => {
-    $("primaryStartBtn").textContent = linkCode ? `Join room ${linkCode}` : "Start a room";
+    const simple = isSimple();
+    $("primaryStartBtn").textContent = !linkCode ? "Start a room" : simple ? "Join my friends" : `Join room ${linkCode}`;
     $("secondaryStartBtn").textContent = linkCode ? "Start a new room" : "I have a room code";
+    // Someone invited in Simple mode has one thing to do: join
+    $("secondaryStartBtn").classList.toggle("hidden", simple && Boolean(linkCode));
+    document.querySelector(".start-time").classList.toggle("hidden", simple && Boolean(linkCode));
+    $("nameTitle").textContent = simple && linkCode ? "You are invited to meet up" : "What's your name?";
+    $("shareTick").className = simple ? "switch" : "tick";
   };
 
   const setLink = (code) => {
@@ -160,6 +167,7 @@ export function createStartPage({ onStart, onJoin }) {
   $("displayNameInput").addEventListener("keydown", (e) => e.key === "Enter" && $("primaryStartBtn").click());
   $("roomCodeInput").addEventListener("keydown", (e) => e.key === "Enter" && $("joinRoomBtn").click());
 
+  onModeChange(renderButtons);
   $("displayNameInput").value = savedName();
   $("rememberTick").checked = wantsMemory();
   const invited = (new URLSearchParams(window.location.search).get("room") || "").trim().toUpperCase();

@@ -1,13 +1,14 @@
 /** Joins the parts of MeetPin together: entering and leaving rooms, the map tools, calls and auto leave. */
-import { createAutoLeave } from "./auto-leave.js?v=20";
-import { bindChat, chatOpened, renderMessages, resetChat, say } from "./chat-view.js?v=20";
-import { forgetEverything, forgetRoom, remember, rememberRoom, rememberedRooms } from "./device-memory.js?v=20";
-import { isLocationAlreadyAllowed } from "./location.js?v=20";
-import { bindSharing, endSharing, findMe, startSharing } from "./location-share.js?v=20";
-import { createMapPanels } from "./map-panels.js?v=20";
-import { flyTo, getMap, initMap, putUnderCrosshair, setMapKind, setTilt, spotUnderCrosshair } from "./map-view.js?v=20";
-import { clearPeople, initials, onSpotPinTap, peopleLabel, renderPeople, renderSpot, showEveryone } from "./people-view.js?v=20";
-import { bindSearch, closeSearch, resetSearch } from "./place-search.js?v=20";
+import { createAutoLeave } from "./auto-leave.js?v=21";
+import { bindChat, chatOpened, renderMessages, resetChat, say } from "./chat-view.js?v=21";
+import { forgetEverything, forgetRoom, remember, rememberRoom, rememberedRooms } from "./device-memory.js?v=21";
+import { isLocationAlreadyAllowed } from "./location.js?v=21";
+import { bindSharing, endSharing, findMe, startSharing } from "./location-share.js?v=21";
+import { createMapPanels } from "./map-panels.js?v=21";
+import { flyTo, getMap, initMap, putUnderCrosshair, setMapKind, setTilt, spotUnderCrosshair } from "./map-view.js?v=21";
+import { homeTab, isSimple, onModeChange, toggleMode } from "./mode.js?v=21";
+import { clearPeople, initials, onSpotPinTap, peopleLabel, renderPeople, renderSpot, showEveryone } from "./people-view.js?v=21";
+import { bindSearch, closeSearch, resetSearch } from "./place-search.js?v=21";
 import {
   createRoom,
   deleteRoom,
@@ -21,18 +22,19 @@ import {
   setMeetingSpot,
   subscribeMaintenance,
   subscribeRoom,
-} from "./room-service.js?v=20";
-import { $, setText, showToast, state } from "./room-state.js?v=20";
-import { chooseRoute, clearRoutes, onRouteReady, renderRoutes, routeOptionAt, showMyRoute } from "./routes-view.js?v=20";
-import { LIMITS, cleanText, isValidRoomCode, normalizeMembers, normalizeSpot } from "./sanitize.js?v=20";
-import { hideSheet, initSheets, showSheet } from "./sheets.js?v=20";
-import { AUTO_LEAVE_TIMES, createStartPage, showTimeHint } from "./start-page.js?v=20";
-import { toggleTheme } from "./theme.js?v=20";
-import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=20";
-import { VoiceCallManager } from "./voice-call.js?v=20";
+} from "./room-service.js?v=21";
+import { $, setText, showToast, state } from "./room-state.js?v=21";
+import { chooseRoute, clearRoutes, onRouteReady, renderRoutes, routeOptionAt, showMyRoute } from "./routes-view.js?v=21";
+import { LIMITS, cleanText, isValidRoomCode, normalizeMembers, normalizeSpot } from "./sanitize.js?v=21";
+import { hideSheet, initSheets, showSheet } from "./sheets.js?v=21";
+import { renderHome } from "./simple-home.js?v=21";
+import { AUTO_LEAVE_TIMES, createStartPage, showTimeHint } from "./start-page.js?v=21";
+import { toggleTheme } from "./theme.js?v=21";
+import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=21";
+import { VoiceCallManager } from "./voice-call.js?v=21";
 
 let voice = null;
-let callStartedAt = null;
+let call = { inCall: false, muted: false, startedAt: null };
 let unsubscribe = null;
 let ticker = null;
 let rejoinTimer = null;
@@ -68,6 +70,7 @@ async function enterRoom(code, { name, remember: keep, share, autoLeaveMinutes }
   // The address becomes the invite link
   window.history.replaceState({}, "", `${window.location.pathname}?room=${code}`);
   setText("roomCode", code);
+  switchTab(homeTab());
   startPage.close();
   $("roomApp").classList.remove("hidden");
   if (!getMap()) openMap();
@@ -185,7 +188,7 @@ function closeRoom(message = "") {
   clearRoutes();
   state.members = {};
   state.meetingSpot = null;
-  switchTab("mapView");
+  switchTab(homeTab());
   window.history.replaceState({}, "", window.location.pathname);
   $("roomApp").classList.add("hidden");
   startPage.open(message);
@@ -225,9 +228,12 @@ function renderRoom() {
   renderPeople();
   renderRoutes();
   renderCall();
+  renderHome();
 }
 
 function switchTab(tabId) {
+  $("roomApp").dataset.view = tabId;
+  $("roomApp").classList.remove("is-searching");
   document.querySelectorAll(".tab-view").forEach((v) => v.classList.toggle("active", v.id === tabId));
   document.querySelectorAll(".nav-tab").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === tabId);
@@ -247,8 +253,9 @@ async function copyCode() {
   }
 }
 
-async function invite() {
-  const url = `${window.location.origin}${window.location.pathname}?room=${state.roomCode}`;
+/** simple: the link opens in Simple mode, for friends who want bigger buttons. */
+async function invite({ simple = false } = {}) {
+  const url = `${window.location.origin}${window.location.pathname}?room=${state.roomCode}${simple ? "&simple=1" : ""}`;
   if (navigator.share) {
     try {
       return await navigator.share({ title: `Join MeetPin room ${state.roomCode}`, url });
@@ -258,7 +265,7 @@ async function invite() {
   }
   try {
     await navigator.clipboard.writeText(url);
-    showToast("Invite link copied. Send it to your friends.");
+    showToast(simple ? "Simple mode link copied. Send it to your friend." : "Invite link copied. Send it to your friends.");
   } catch {
     showToast(`Room code: ${state.roomCode}`);
   }
@@ -269,7 +276,7 @@ async function invite() {
 function openMap() {
   initMap({
     onTap: (e) => {
-      if (closeSearch() || state.isPickingPin) return;
+      if (closeSearch() || state.isPickingPin || isSimple()) return; // in Simple mode a stray tap changes nothing
       const option = routeOptionAt(e.point);
       if (option >= 0) return chooseRoute(option);
       showPlace(e.lngLat.lat, e.lngLat.lng, "This spot");
@@ -297,6 +304,7 @@ function googleLinks(lat, lng) {
 }
 
 function showPlace(lat, lng, title) {
+  if (isSimple()) return;
   place = { lat, lng };
   const links = googleLinks(lat, lng);
   $("placeThumb").src = satelliteTile(lat, lng, 19);
@@ -308,8 +316,10 @@ function showPlace(lat, lng, title) {
 
 /** Street View and Google Maps open the tapped place, else the meeting spot, else the middle of the map. */
 function updateOutsideLinks() {
+  const spot = state.meetingSpot;
+  if (spot) $("homeWayLink").href = googleLinks(spot.lat, spot.lng).directions;
   const card = $("placeCard").classList.contains("hidden") ? null : place;
-  const at = card || state.meetingSpot || getMap()?.getCenter();
+  const at = card || spot || getMap()?.getCenter();
   if (!at) return;
   const links = googleLinks(at.lat, at.lng);
   $("streetViewLink").href = links.street;
@@ -325,6 +335,7 @@ function startPicking(name = "", at = null) {
   hideSheet();
   switchTab("mapView");
   state.isPickingPin = true;
+  $("roomApp").classList.add("is-picking");
   pickedPlace = at && { ...at, title: name };
   $("pinNameInput").value = name;
   $("centerCrosshair").classList.remove("hidden");
@@ -335,6 +346,7 @@ function startPicking(name = "", at = null) {
 
 function stopPicking() {
   state.isPickingPin = false;
+  $("roomApp").classList.remove("is-picking");
   $("centerCrosshair").classList.add("hidden");
   $("pinBanner").classList.add("hidden");
   $("peek").classList.remove("hidden");
@@ -385,19 +397,25 @@ function openVoice() {
     roomCode: state.roomCode,
     myPeerId: state.myPeerId,
     audioContainer: $("remoteAudioContainer"),
-    onStateChange: ({ inCall, muted, startedAt }) => {
-      callStartedAt = startedAt;
-      $("joinCallBtn").classList.toggle("hidden", inCall);
-      $("chatCallBtn").classList.toggle("hidden", inCall);
-      $("muteCallBtn").classList.toggle("hidden", !inCall);
-      $("leaveCallBtn").classList.toggle("hidden", !inCall);
-      $("chatVoiceBanner").classList.toggle("hidden", !inCall);
-      $("muteCallBtn").textContent = muted ? "Unmute mic" : "Mute mic";
-      $("chatMuteBtn").textContent = muted ? "Unmute" : "Mute";
-      $("callStatusTitle").textContent = !inCall ? "Talk while you travel" : muted ? "Your mic is off" : "You are in the call";
-      updateCallTimer();
+    onStateChange: (now) => {
+      call = now;
+      renderCallButtons();
     },
   });
+}
+
+function renderCallButtons() {
+  const { inCall, muted } = call;
+  $("joinCallBtn").classList.toggle("hidden", inCall);
+  $("chatCallBtn").classList.toggle("hidden", inCall);
+  $("muteCallBtn").classList.toggle("hidden", !inCall);
+  $("leaveCallBtn").classList.toggle("hidden", !inCall);
+  $("chatVoiceBanner").classList.toggle("hidden", !inCall);
+  if (isSimple()) $("muteCallBtn").textContent = `Turn ${muted ? "on" : "off"} my microphone`;
+  else $("muteCallBtn").textContent = muted ? "Unmute mic" : "Mute mic";
+  $("chatMuteBtn").textContent = muted ? "Unmute" : "Mute";
+  $("callStatusTitle").textContent = !inCall ? "Talk while you travel" : muted ? "Your mic is off" : "You are in the call";
+  updateCallTimer();
 }
 
 async function joinCall() {
@@ -434,7 +452,7 @@ function clock(seconds) {
 }
 
 function updateCallTimer() {
-  if (callStartedAt) $("chatCallTimer").textContent = clock(Math.floor((Date.now() - callStartedAt) / 1000));
+  if (call.startedAt) $("chatCallTimer").textContent = clock(Math.floor((Date.now() - call.startedAt) / 1000));
 }
 
 /* ---------- Auto leave ---------- */
@@ -520,7 +538,10 @@ const actions = {
     showSheet("routesSheet");
     showMyRoute();
   }),
-  search: onMap(() => $("placeSearchInput").focus()),
+  search: onMap(() => {
+    $("roomApp").classList.add("is-searching");
+    $("placeSearchInput").focus();
+  }),
   pin: editPin,
   me: onMap(findMe),
   people: onMap(() => showSheet("peopleSheet")),
@@ -530,7 +551,37 @@ const actions = {
   fullscreen: onMap(() => panels.setFullMap(true)),
   autoLeave: openAutoLeave,
   theme: toggleTheme,
+  mode: toggleMode,
+  simpleInvite: () => invite({ simple: true }),
 };
+
+/** One stray tap must not end the meetup for someone in Simple mode. */
+function askToLeave() {
+  if (isSimple()) showSheet("leaveAskSheet");
+  else leaveRoom();
+}
+
+function bindSimpleMode() {
+  $("homeMapBtn").addEventListener("click", () => {
+    switchTab("mapView");
+    showEveryone();
+  });
+  $("backHomeBtn").addEventListener("click", () => {
+    closeSearch();
+    switchTab("homeView");
+  });
+  $("whereBtn").addEventListener("click", findMe);
+  $("homeInviteBtn").addEventListener("click", () => invite());
+  $("homeLeaveBtn").addEventListener("click", askToLeave);
+  $("leaveYesBtn").addEventListener("click", () => leaveRoom());
+  onModeChange(() => {
+    stopPicking();
+    panels.reset();
+    switchTab(homeTab());
+    renderCallButtons();
+    renderRoom();
+  });
+}
 
 function bindRoom() {
   document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", actions[b.dataset.act]));
@@ -539,9 +590,9 @@ function bindRoom() {
   $("tiltSwitch").addEventListener("change", (e) => setTilt(e.target.checked));
 
   $("copyCodeBtn").addEventListener("click", copyCode);
-  $("inviteBtn").addEventListener("click", invite);
-  $("peopleInviteBtn").addEventListener("click", invite);
-  $("leaveRoomBtn").addEventListener("click", () => leaveRoom());
+  $("inviteBtn").addEventListener("click", () => invite());
+  $("peopleInviteBtn").addEventListener("click", () => invite());
+  $("leaveRoomBtn").addEventListener("click", askToLeave);
   $("peopleBtn").addEventListener("click", actions.people);
   $("layersBtn").addEventListener("click", () => showSheet("layersSheet"));
   $("locateBtn").addEventListener("click", findMe);
@@ -571,6 +622,7 @@ const startPage = createStartPage({ onStart: startRoom, onJoin: joinRoom });
 
 initSheets();
 bindRoom();
+bindSimpleMode();
 bindAutoLeave();
 bindSearch((found) => startPicking(found.title, found));
 bindChat((spot) => {
@@ -578,7 +630,7 @@ bindChat((spot) => {
   flyTo(spot.lng, spot.lat, { zoom: 16 });
 });
 bindSharing({
-  status: () => state.roomCode && renderRoutes(),
+  status: renderRoom,
   firstFix: (lat, lng) => {
     if (state.isPickingPin) return; // do not move the map from under the pin
     if (state.meetingSpot) showEveryone();

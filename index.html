@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-mode="full">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
@@ -9,7 +9,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" content="#ffffff" />
   <title>MeetPin — Temporary Meetup Rooms (Live Map, Chat & Voice)</title>
-  <script src="./static/js/theme-init.js?v=20"></script>
+  <script src="./static/js/theme-init.js?v=21"></script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,13 +22,14 @@
   <!-- Turf.js (Distance & ETA math) -->
   <script src="https://unpkg.com/@turf/turf@7.5.1/turf.min.js" integrity="sha384-fGlxiSRJe28xk/Jqxiwk1lJzlwiZLAfpkOuvvnvBwtEyeDyoBW86I0nQK4OLmZ5M" crossorigin="anonymous"></script>
 
-  <link rel="stylesheet" href="./static/css/base.css?v=20" />
-  <link rel="stylesheet" href="./static/css/start.css?v=20" />
-  <link rel="stylesheet" href="./static/css/map.css?v=20" />
-  <link rel="stylesheet" href="./static/css/panels.css?v=20" />
-  <link rel="stylesheet" href="./static/css/chat.css?v=20" />
-  <link rel="stylesheet" href="./static/css/layout.css?v=20" />
-  <link rel="stylesheet" href="./static/css/motion.css?v=20" />
+  <link rel="stylesheet" href="./static/css/base.css?v=21" />
+  <link rel="stylesheet" href="./static/css/start.css?v=21" />
+  <link rel="stylesheet" href="./static/css/map.css?v=21" />
+  <link rel="stylesheet" href="./static/css/panels.css?v=21" />
+  <link rel="stylesheet" href="./static/css/chat.css?v=21" />
+  <link rel="stylesheet" href="./static/css/layout.css?v=21" />
+  <link rel="stylesheet" href="./static/css/motion.css?v=21" />
+  <link rel="stylesheet" href="./static/css/simple.css?v=21" />
 </head>
 <body>
   <!-- ================= START PAGE: name, room time, room code ================= -->
@@ -37,24 +38,28 @@
       <section id="nameView" class="start-view">
         <header class="start-head">
           <div class="brand"><svg class="pin-logo" viewBox="0 0 24 28" aria-hidden="true"><path d="M12 27C7 20 2.5 16 2.5 10.5a9.5 9.5 0 0 1 19 0C21.5 16 17 20 12 27Z"/><circle cx="12" cy="10.5" r="3.600"/></svg><span>MeetPin</span></div>
-          <button class="btn soft small" type="button" data-act="theme"><svg class="icon when-light" aria-hidden="true"><use href="./static/img/icons.svg?v=20#moon" /></svg><svg class="icon when-dark" aria-hidden="true"><use href="./static/img/icons.svg?v=20#sun" /></svg><span class="when-light">Dark mode</span><span class="when-dark">Light mode</span></button>
+          <button class="btn soft small when-simple" type="button" data-act="mode"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#layout-grid" /></svg>Full version</button>
+          <button class="btn soft small when-full" type="button" data-act="theme"><svg class="icon when-light" aria-hidden="true"><use href="./static/img/icons.svg?v=21#moon" /></svg><svg class="icon when-dark" aria-hidden="true"><use href="./static/img/icons.svg?v=21#sun" /></svg><span class="when-light">Dark mode</span><span class="when-dark">Light mode</span></button>
         </header>
         <div class="start-body">
-          <h1><label for="displayNameInput">What's your name?</label></h1>
+          <h1><label id="nameTitle" for="displayNameInput">What's your name?</label></h1>
+          <p class="when-simple">Type your name so your friends know it is you.</p>
           <input id="displayNameInput" class="field big" type="text" maxlength="20" placeholder="Your name" autocomplete="name" enterkeyhint="go" />
           <label class="tick-row"><input id="rememberTick" class="tick" type="checkbox" checked /><span>Remember my name on this device</span></label>
-          <label class="tick-row"><input id="shareTick" class="tick" type="checkbox" checked /><span>Share my location in the room<small>Your browser asks you to allow it first.</small></span></label>
+          <label class="tick-row"><input id="shareTick" class="tick" type="checkbox" checked /><span><span class="when-full">Share my location in the room</span><span class="when-simple">Friends can see where I am</span><small>Your browser asks you to allow it first.</small></span></label>
         </div>
         <div class="start-actions">
           <p class="start-error hidden" role="alert"></p>
           <button id="primaryStartBtn" class="btn big" type="button">Start a room</button>
           <button id="secondaryStartBtn" class="btn soft big" type="button">I have a room code</button>
           <p class="start-time">Room lasts <span data-text="roomTime">4 hours</span>. <button id="changeTimeBtn" class="link-btn" type="button">Change</button></p>
+          <p class="start-time when-full">Need bigger buttons? <button class="link-btn" type="button" data-act="mode">Simple mode</button></p>
+          <p class="start-time when-simple"><button class="link-btn" type="button" data-act="theme"><span class="when-light">Dark mode</span><span class="when-dark">Light mode</span></button></p>
         </div>
       </section>
 
       <section id="timeView" class="start-view hidden">
-        <button class="back-btn" type="button" data-back><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#chevron-left" /></svg>Back</button>
+        <button class="back-btn" type="button" data-back><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#chevron-left" /></svg>Back</button>
         <div class="start-body">
           <h1>How long should the room last?</h1>
           <div id="roomTimePicker"></div>
@@ -74,7 +79,7 @@
       </section>
 
       <section id="codeView" class="start-view hidden">
-        <button class="back-btn" type="button" data-back><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#chevron-left" /></svg>Back</button>
+        <button class="back-btn" type="button" data-back><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#chevron-left" /></svg>Back</button>
         <div class="start-body">
           <h1><label for="roomCodeInput">What's the room code?</label></h1>
           <input id="roomCodeInput" class="field big code" type="text" maxlength="8" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
@@ -98,7 +103,7 @@
           <button id="copyCodeBtn" class="room-code" type="button" title="Copy the room code">Room <span data-text="roomCode">------</span></button>
           <p class="muted"><span data-text="people">1 person</span>, <span data-text="timeLeft">--</span></p>
         </div>
-        <button id="inviteBtn" class="btn soft small" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#user-plus" /></svg>Invite</button>
+        <button id="inviteBtn" class="btn soft small" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#user-plus" /></svg>Invite</button>
       </header>
       <div id="searchSlotSide" class="wide-only"></div>
       <div class="more-place wide-only">
@@ -110,29 +115,58 @@
             <input class="switch js-share" type="checkbox" role="switch" />
           </label>
       <div class="tiles">
-            <button class="tile main phone-only" type="button" data-act="chat"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#message-circle" /></svg><span>Chat</span><span class="badge hidden" data-unread>0</span></button>
-            <button class="tile main phone-only" type="button" data-act="call"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#phone" /></svg><span>Call</span><small data-text="callCount"></small></button>
-            <button class="tile" type="button" data-act="routes"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#route" /></svg><span>My routes</span></button>
-            <button class="tile phone-only" type="button" data-act="search"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#search" /></svg><span>Search</span></button>
-            <button class="tile" type="button" data-act="pin"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#map-pin" /></svg><span><span data-text="pinAction">Set pin</span></span></button>
-            <button class="tile" type="button" data-act="me"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#locate-fixed" /></svg><span>Find me</span></button>
-            <button class="tile" type="button" data-act="people"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#users" /></svg><span>Find a friend</span></button>
-            <button class="tile" type="button" data-act="everyone"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#scan" /></svg><span>Everyone</span></button>
-            <button class="tile" type="button" data-act="satellite" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#satellite" /></svg><span>Satellite</span></button>
-            <button class="tile" type="button" data-act="tilt" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#box" /></svg><span>3D view</span></button>
-            <a id="streetViewLink" class="tile" href="#" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#eye" /></svg><span>Street View</span></a>
-            <a id="googleMapsLink" class="tile" href="#" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#navigation" /></svg><span>Google Maps</span></a>
-            <button class="tile" type="button" data-act="fullscreen"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#maximize-2" /></svg><span>Full screen</span></button>
-            <button class="tile" type="button" data-act="autoLeave"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#timer" /></svg><span>Auto leave</span><small data-text="autoLeave"></small></button>
-            <button class="tile" type="button" data-act="theme"><svg class="icon when-light" aria-hidden="true"><use href="./static/img/icons.svg?v=20#moon" /></svg><svg class="icon when-dark" aria-hidden="true"><use href="./static/img/icons.svg?v=20#sun" /></svg><span class="when-light">Dark mode</span><span class="when-dark">Light mode</span></button>
+            <button class="tile main phone-only" type="button" data-act="chat"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#message-circle" /></svg><span>Chat</span><span class="badge hidden" data-unread>0</span></button>
+            <button class="tile main phone-only" type="button" data-act="call"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#phone" /></svg><span>Call</span><small data-text="callCount"></small></button>
+            <button class="tile" type="button" data-act="routes"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#route" /></svg><span>My routes</span></button>
+            <button class="tile phone-only" type="button" data-act="search"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#search" /></svg><span>Search</span></button>
+            <button class="tile" type="button" data-act="pin"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#map-pin" /></svg><span><span data-text="pinAction">Set pin</span></span></button>
+            <button class="tile" type="button" data-act="me"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#locate-fixed" /></svg><span>Find me</span></button>
+            <button class="tile" type="button" data-act="people"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#users" /></svg><span>Find a friend</span></button>
+            <button class="tile" type="button" data-act="everyone"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#scan" /></svg><span>Everyone</span></button>
+            <button class="tile" type="button" data-act="satellite" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#satellite" /></svg><span>Satellite</span></button>
+            <button class="tile" type="button" data-act="tilt" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#box" /></svg><span>3D view</span></button>
+            <a id="streetViewLink" class="tile" href="#" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#eye" /></svg><span>Street View</span></a>
+            <a id="googleMapsLink" class="tile" href="#" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#navigation" /></svg><span>Google Maps</span></a>
+            <button class="tile" type="button" data-act="fullscreen"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#maximize-2" /></svg><span>Full screen</span></button>
+            <button class="tile" type="button" data-act="autoLeave"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#timer" /></svg><span>Auto leave</span><small data-text="autoLeave"></small></button>
+            <button class="tile" type="button" data-act="theme"><svg class="icon when-light" aria-hidden="true"><use href="./static/img/icons.svg?v=21#moon" /></svg><svg class="icon when-dark" aria-hidden="true"><use href="./static/img/icons.svg?v=21#sun" /></svg><span class="when-light">Dark mode</span><span class="when-dark">Light mode</span></button>
+            <div class="tile-pair">
+              <button class="tile" type="button" data-act="mode"><svg class="icon when-full" aria-hidden="true"><use href="./static/img/icons.svg?v=21#a-large-small" /></svg><svg class="icon when-simple" aria-hidden="true"><use href="./static/img/icons.svg?v=21#layout-grid" /></svg><span class="when-full">Simple mode</span><span class="when-simple">Full version</span></button>
+              <button class="tile" type="button" data-act="simpleInvite"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#user-plus" /></svg><span>Simple invite</span></button>
+            </div>
       </div>
       <footer class="more-foot">
-        <button id="leaveRoomBtn" class="btn soft danger" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#log-out" /></svg>Leave room</button>
-        <button id="closeMoreBtn" class="btn soft phone-only" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg>Close</button>
+        <button id="leaveRoomBtn" class="btn soft danger" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#log-out" /></svg>Leave room</button>
+        <button id="closeMoreBtn" class="btn soft phone-only" type="button"><svg class="icon when-full" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg><svg class="icon when-simple" aria-hidden="true"><use href="./static/img/icons.svg?v=21#arrow-left" /></svg><span class="when-full">Close</span><span class="when-simple">Back to home</span></button>
       </footer>
     </aside>
 
     <div id="roomMain" class="room-main">
+      <!-- HOME, in Simple mode only -->
+      <section id="homeView" class="tab-view home-view" aria-label="Home">
+        <header class="home-head">
+          <p class="muted" data-text="homeLead">You are going to</p>
+          <h1 data-text="spot">No meeting spot yet</h1>
+          <strong data-text="homeTrip" aria-live="polite"></strong>
+        </header>
+        <label id="homeShareRow" class="share-row boxed">
+          <span>Friends can see where I am</span>
+          <input class="switch js-share" type="checkbox" role="switch" />
+        </label>
+        <div class="home-list">
+          <button id="homeMapBtn" class="home-btn main" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#map" /></svg><span>See the map<small>Where everyone is now</small></span></button>
+          <button class="home-btn" type="button" data-act="call"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#phone" /></svg><span>Talk to everyone<small data-text="homeCall">Free voice call</small></span></button>
+          <button class="home-btn" type="button" data-act="chat"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#message-circle" /></svg><span>Read messages<small data-text="unreadFrom">No new messages</small></span><span class="badge hidden" data-unread>0</span></button>
+          <a id="homeWayLink" class="home-btn" href="#" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#navigation" /></svg><span>Show me the way<small>Opens Google Maps</small></span></a>
+          <button id="homePinBtn" class="home-btn" type="button" data-act="pin"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#map-pin" /></svg><span>Choose where to meet<small>Put the pin on the map</small></span></button>
+        </div>
+        <button id="homeInviteBtn" class="btn soft" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#user-plus" /></svg>Invite your friends</button>
+        <footer class="home-foot btn-pair">
+          <button class="btn soft outline" type="button" data-more><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#layout-grid" /></svg>More</button>
+          <button id="homeLeaveBtn" class="btn soft outline danger" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#log-out" /></svg>Leave</button>
+        </footer>
+      </section>
+
       <!-- MAP -->
       <section id="mapView" class="tab-view active" aria-label="Map">
         <div id="map" class="map-canvas"></div>
@@ -141,10 +175,10 @@
           <div id="searchSlotMap">
             <div id="searchWrap" class="search">
               <div class="search-box">
-                <svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#search" /></svg>
+                <svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#search" /></svg>
                 <input id="placeSearchInput" type="search" placeholder="Search a place" aria-label="Search a place" autocomplete="off" enterkeyhint="search" />
-                <button id="clearSearchBtn" class="search-clear hidden" type="button" aria-label="Clear search"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button>
-                <button id="peopleBtn" class="people-btn" type="button" aria-label="People in this room"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#users" /></svg><span data-text="peopleCount">1</span></button>
+                <button id="clearSearchBtn" class="search-clear hidden" type="button" aria-label="Clear search"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button>
+                <button id="peopleBtn" class="people-btn" type="button" aria-label="People in this room"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#users" /></svg><span data-text="peopleCount">1</span></button>
               </div>
               <div id="searchResults" class="search-results hidden"></div>
             </div>
@@ -167,12 +201,12 @@
                   <button id="placeOrbitBtn" type="button">3D</button>
                 </div>
               </div>
-              <button id="placeCloseBtn" class="place-close" type="button" aria-label="Close place preview"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button>
+              <button id="placeCloseBtn" class="place-close" type="button" aria-label="Close place preview"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button>
             </div>
             <div class="map-tools">
-              <button id="layersBtn" class="round-btn" type="button" aria-label="Map view"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#layers" /></svg></button>
-              <button id="locateBtn" class="round-btn" type="button" aria-label="Find me"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#locate-fixed" /></svg></button>
-              <button id="exitFullBtn" class="round-btn exit-full" type="button" aria-label="Exit full screen"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#minimize-2" /></svg></button>
+              <button id="layersBtn" class="round-btn" type="button" aria-label="Map view"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#layers" /></svg></button>
+              <button id="locateBtn" class="round-btn" type="button" aria-label="Find me"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#locate-fixed" /></svg></button>
+              <button id="exitFullBtn" class="round-btn exit-full" type="button" aria-label="Exit full screen"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#minimize-2" /></svg></button>
             </div>
           </div>
           <div id="mapCredit" class="map-credit"></div>
@@ -194,7 +228,7 @@
                   <strong data-text="spot">No meeting spot yet</strong>
                   <span class="muted"><b data-text="eta"></b><span data-text="distance"></span></span>
                 </span>
-                <svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#chevron-up" /></svg>
+                <svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#chevron-up" /></svg>
               </span>
             </button>
             <button id="peekPinBtn" class="btn peek-pin" type="button">Set meeting spot</button>
@@ -209,9 +243,9 @@
       <!-- CHAT -->
       <section id="chatView" class="tab-view" aria-label="Chat">
         <header class="view-head">
-          <div><h2>Chat</h2><p class="muted"><span data-text="people">1 person</span>, <span data-text="timeLeft">--</span></p></div>
-          <button id="chatCallBtn" class="btn small pc-only" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#phone" /></svg>Join call</button>
-          <button class="round-btn plain phone-only" type="button" data-more aria-label="Open all buttons"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#layout-grid" /></svg></button>
+          <div><h2><span class="when-full">Chat</span><span class="when-simple">Messages</span></h2><p class="muted"><span data-text="people">1 person</span>, <span data-text="timeLeft">--</span></p></div>
+          <button id="chatCallBtn" class="btn small pc-only" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#phone" /></svg>Join call</button>
+          <button class="round-btn plain phone-only" type="button" data-more aria-label="Open all buttons"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#layout-grid" /></svg></button>
         </header>
         <div id="chatVoiceBanner" class="voice-banner hidden">
           <div><strong>In call, <span id="chatCallTimer">00:00</span></strong><p id="chatCallPeers"></p></div>
@@ -225,35 +259,41 @@
           <button type="button" data-ping="I'm here!">I'm here!</button>
         </div>
         <form id="chatForm" class="composer">
-          <button id="photoBtn" class="round-btn plain" type="button" aria-label="Take a live photo"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#camera" /></svg></button>
+          <button id="photoBtn" class="round-btn plain" type="button" aria-label="Take a live photo"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#camera" /></svg></button>
           <input id="chatInput" class="field" type="text" maxlength="1000" placeholder="Message" aria-label="Message" autocomplete="off" enterkeyhint="send" />
-          <button class="round-btn send" type="submit" aria-label="Send message"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#send" /></svg></button>
+          <button class="round-btn send" type="submit" aria-label="Send message"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#send" /></svg></button>
         </form>
       </section>
 
       <!-- CALL -->
       <section id="callView" class="tab-view" aria-label="Call">
         <header class="view-head">
-          <div><h2>Group call</h2><p class="muted" data-text="callStatus">Nobody is in the call yet</p></div>
-          <button class="round-btn plain phone-only" type="button" data-more aria-label="Open all buttons"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#layout-grid" /></svg></button>
+          <div><h2><span class="when-full">Group call</span><span class="when-simple">Talk to everyone</span></h2><p class="muted" data-text="callStatus">Nobody is in the call yet</p></div>
+          <button class="round-btn plain phone-only" type="button" data-more aria-label="Open all buttons"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#layout-grid" /></svg></button>
         </header>
         <div class="call-stage">
           <div id="callAvatarGrid" class="call-avatars"></div>
           <h3 id="callStatusTitle">Talk while you travel</h3>
           <p id="callStatusSub" class="muted">Everyone in this room can join.</p>
           <div class="call-controls">
-            <button id="joinCallBtn" class="btn big" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#phone" /></svg>Join call</button>
+            <button id="joinCallBtn" class="btn big" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#phone" /></svg><span class="when-full">Join call</span><span class="when-simple">Start talking</span></button>
             <button id="muteCallBtn" class="btn soft big hidden" type="button">Mute mic</button>
-            <button id="leaveCallBtn" class="btn red big hidden" type="button">Leave call</button>
+            <button id="leaveCallBtn" class="btn red big hidden" type="button"><span class="when-full">Leave call</span><span class="when-simple">Stop talking</span></button>
           </div>
         </div>
         <div id="remoteAudioContainer" class="hidden"></div>
       </section>
 
+      <!-- The way back, under every page in Simple mode -->
+      <div class="simple-bar">
+        <button id="whereBtn" class="btn soft" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#locate-fixed" /></svg>Where am I?</button>
+        <button id="backHomeBtn" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#arrow-left" /></svg>Back to home</button>
+      </div>
+
       <nav class="bottom-nav" aria-label="Main navigation">
-        <button class="nav-tab active" type="button" data-tab="mapView"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#map" /></svg><span>Map</span></button>
-        <button class="nav-tab" type="button" data-tab="chatView"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#message-circle" /></svg><span class="badge hidden" data-unread>0</span><span>Chat</span></button>
-        <button class="nav-tab" type="button" data-tab="callView"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#phone" /></svg><span>Call</span></button>
+        <button class="nav-tab active" type="button" data-tab="mapView"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#map" /></svg><span>Map</span></button>
+        <button class="nav-tab" type="button" data-tab="chatView"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#message-circle" /></svg><span class="badge hidden" data-unread>0</span><span>Chat</span></button>
+        <button class="nav-tab" type="button" data-tab="callView"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#phone" /></svg><span>Call</span></button>
       </nav>
     </div>
   </div>
@@ -262,7 +302,7 @@
   <div id="routesSheet" class="sheet hidden" data-clear>
     <section class="sheet-box" role="dialog" aria-labelledby="routesSheetTitle" tabindex="-1">
       <div class="sheet-grip"><span class="grab"></span></div>
-      <header class="sheet-head"><h2 id="routesSheetTitle">Your way there</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button></header>
+      <header class="sheet-head"><h2 id="routesSheetTitle">Your way there</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button></header>
       <div id="routeRow" class="route-row" role="group" aria-label="Choose your route"></div>
       <p id="routeEmpty" class="muted"></p>
     </section>
@@ -270,38 +310,48 @@
   <div id="peopleSheet" class="sheet hidden" data-clear>
     <section class="sheet-box" role="dialog" aria-labelledby="peopleSheetTitle" tabindex="-1">
       <div class="sheet-grip"><span class="grab"></span></div>
-      <header class="sheet-head"><h2 id="peopleSheetTitle">People</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button></header>
+      <header class="sheet-head"><h2 id="peopleSheetTitle">People</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button></header>
       <div id="peopleList" class="people-list"></div>
-      <button id="peopleInviteBtn" class="btn soft" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#user-plus" /></svg>Invite friends</button>
+      <button id="peopleInviteBtn" class="btn soft" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#user-plus" /></svg>Invite friends</button>
+      <button class="btn soft when-full" type="button" data-act="simpleInvite"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#a-large-small" /></svg>Invite with Simple mode</button>
+    </section>
+  </div>
+  <div id="leaveAskSheet" class="sheet hidden">
+    <section class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="leaveAskSheetTitle" tabindex="-1">
+      <div class="sheet-grip"><span class="grab"></span></div>
+      <header class="sheet-head"><h2 id="leaveAskSheetTitle">Do you want to leave?</h2></header>
+      <p>Your friends will not see where you are anymore.</p>
+      <button class="btn big" type="button" data-close>No, stay here</button>
+      <button id="leaveYesBtn" class="btn soft big danger" type="button">Yes, leave</button>
     </section>
   </div>
   <div id="spotSheet" class="sheet hidden" data-clear>
     <section class="sheet-box" role="dialog" aria-labelledby="spotSheetTitle" tabindex="-1">
       <div class="sheet-grip"><span class="grab"></span></div>
-      <header class="sheet-head"><h2 id="spotSheetTitle" data-text="spot">Meeting spot</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button></header>
+      <header class="sheet-head"><h2 id="spotSheetTitle" data-text="spot">Meeting spot</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button></header>
       <p class="muted">This is the meeting spot. Moving or removing it changes everyone's map.</p>
       <div class="btn-pair">
-        <button id="removePinBtn" class="btn soft danger" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#trash-2" /></svg>Remove pin</button>
-        <button id="movePinBtn" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#map-pin" /></svg>Move pin</button>
+        <button id="removePinBtn" class="btn soft danger" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#trash-2" /></svg>Remove pin</button>
+        <button id="movePinBtn" class="btn" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#map-pin" /></svg>Move pin</button>
       </div>
     </section>
   </div>
   <div id="layersSheet" class="sheet hidden" data-clear>
     <section class="sheet-box" role="dialog" aria-labelledby="layersSheetTitle" tabindex="-1">
       <div class="sheet-grip"><span class="grab"></span></div>
-      <header class="sheet-head"><h2 id="layersSheetTitle">Map view</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button></header>
+      <header class="sheet-head"><h2 id="layersSheetTitle">Map view</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button></header>
       <div class="seg" role="group" aria-label="Map picture">
         <button type="button" data-map="streets" aria-pressed="true">Map</button>
         <button type="button" data-map="satellite" aria-pressed="false">Satellite</button>
       </div>
       <label class="switch-row"><strong>3D view</strong><input id="tiltSwitch" class="switch" type="checkbox" role="switch" /></label>
-      <button class="btn soft" type="button" data-act="fullscreen"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#maximize-2" /></svg>Full screen</button>
+      <button class="btn soft" type="button" data-act="fullscreen"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#maximize-2" /></svg>Full screen</button>
     </section>
   </div>
   <div id="autoLeaveSheet" class="sheet hidden">
     <section class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="autoLeaveSheetTitle" tabindex="-1">
       <div class="sheet-grip"><span class="grab"></span></div>
-      <header class="sheet-head"><h2 id="autoLeaveSheetTitle">Leave by myself after</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button></header>
+      <header class="sheet-head"><h2 id="autoLeaveSheetTitle">Leave by myself after</h2><button class="round-btn plain" type="button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button></header>
       <div id="autoLeavePicker"></div>
       <p class="time-hint"><span id="autoLeaveHint" aria-live="polite"></span><small>Only you leave. Your friends stay in the room.</small></p>
       <button id="autoLeaveSaveBtn" class="btn" type="button">Save</button>
@@ -324,10 +374,10 @@
   <!-- Live camera (no gallery upload) -->
   <div id="cameraModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Live camera">
     <div class="modal-card">
-      <header class="sheet-head"><h2>Live camera</h2><button id="closeCameraBtn" class="round-btn plain" type="button" aria-label="Close camera"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button></header>
+      <header class="sheet-head"><h2>Live camera</h2><button id="closeCameraBtn" class="round-btn plain" type="button" aria-label="Close camera"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button></header>
       <video id="cameraPreview" autoplay muted playsinline></video>
       <div class="btn-pair">
-        <button id="flipCameraBtn" class="btn soft" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#rotate-cw" /></svg>Flip</button>
+        <button id="flipCameraBtn" class="btn soft" type="button"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#rotate-cw" /></svg>Flip</button>
         <button id="snapPhotoBtn" class="btn" type="button">Take and send</button>
       </div>
     </div>
@@ -336,7 +386,7 @@
   <!-- How to turn on location, with steps for the user's own browser -->
   <div id="locationHelp" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="locHelpTitle">
     <div class="modal-card">
-      <header class="sheet-head"><h2 id="locHelpTitle">Location is blocked</h2><button id="locHelpCloseBtn" class="round-btn plain" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=20#x" /></svg></button></header>
+      <header class="sheet-head"><h2 id="locHelpTitle">Location is blocked</h2><button id="locHelpCloseBtn" class="round-btn plain" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="./static/img/icons.svg?v=21#x" /></svg></button></header>
       <p id="locHelpIntro"></p>
       <ol id="locHelpSteps" class="help-steps"></ol>
       <div class="help-actions">
@@ -361,6 +411,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script type="module" src="./static/js/app.js?v=20"></script>
+  <script type="module" src="./static/js/app.js?v=21"></script>
 </body>
 </html>

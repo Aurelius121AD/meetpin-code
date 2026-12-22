@@ -1,8 +1,8 @@
 /** The people in the room and the meeting spot: markers on the map and the People panel. */
-import { fitPoints, flyTo, getMap } from "./map-view.js?v=20";
-import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=20";
-import { forgetRoute, travelOf } from "./routes-view.js?v=20";
-import { hideSheet } from "./sheets.js?v=20";
+import { fitPoints, flyTo, getMap } from "./map-view.js?v=21";
+import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=21";
+import { forgetRoute, travelOf } from "./routes-view.js?v=21";
+import { hideSheet } from "./sheets.js?v=21";
 
 const markers = new Map();
 const rows = new Map();

@@ -2,7 +2,8 @@
  * What floats over the map: the small panel, the page with every button, the
  * place card and full screen. Knows nothing about rooms, places or GPS.
  */
-import { hideSheet } from "./sheets.js?v=20";
+import { isSimple, onModeChange } from "./mode.js?v=21";
+import { hideSheet } from "./sheets.js?v=21";
 
 const TAP_SLOP_PX = 6;
 const SWIPE_PX = 24;
@@ -11,6 +12,7 @@ const byId = (id) => document.getElementById(id);
 
 /** Screens where the buttons stay open at the side. Keep in step with layout.css. */
 const wide = window.matchMedia("(min-width: 900px) and (min-height: 501px)");
+const isWide = () => wide.matches && !isSimple();
 
 /** Swipe left on a touch screen to throw the card away. */
 function makeDismissible(card, onDismiss) {
@@ -87,7 +89,7 @@ export function createMapPanels({ onCardChange }) {
   const peek = byId("peek");
 
   const openMore = () => {
-    if (wide.matches) return;
+    if (isWide()) return;
     hideSheet();
     more.classList.add("open");
     more.scrollTop = 0;
@@ -132,10 +134,11 @@ export function createMapPanels({ onCardChange }) {
 
   /** Phones search on the map, wide screens in the side column. */
   const placeSearch = () => {
-    byId(wide.matches ? "searchSlotSide" : "searchSlotMap").append(byId("searchWrap"));
-    if (wide.matches) closeMore();
+    byId(isWide() ? "searchSlotSide" : "searchSlotMap").append(byId("searchWrap"));
+    if (isWide()) closeMore();
   };
   wide.addEventListener("change", placeSearch);
+  onModeChange(placeSearch);
   placeSearch();
 
   bindPeek(peek, byId("peekHead"), openMore);

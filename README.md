@@ -7,6 +7,7 @@ Create a temporary meetup room in 1 tap (no account needed), share the link with
 - **Auto leave:** Takes only you out of the room at a time you choose, with a warning one minute before.
 - **Group chat:** Messages, quick pings and live photos.
 - **Group call:** Browser-to-browser audio (WebRTC), using Firebase for signaling and Google's free public STUN servers.
+- **Simple mode:** Bigger text and one home page with four big buttons, for older or less techy friends. Turn it on from the start page or the room's buttons, or send a **Simple invite** link (`&simple=1`) that opens in it. **Full version** goes back.
 - **Light and dark mode:** Follows the phone's setting, with a button to change it.
 
 ## Stack ($0/month)
@@ -34,9 +35,10 @@ python -m http.server 8000
 | `location.js`, `location-share.js` | GPS, sharing, and help when it is blocked |
 | `chat-view.js`, `camera.js`, `voice-call.js` | Chat, photos and calls |
 | `auto-leave.js`, `theme.js`, `theme-init.js` | Auto leave, light and dark mode |
+| `mode.js`, `simple-home.js` | Simple mode and its home page |
 | `room-service.js`, `room-state.js`, `sanitize.js`, `config.js` | Database, shared state, input checks, settings |
 
-`static/css/`: `base` (colours, buttons), `start`, `map`, `panels`, `chat`, `layout` (screen sizes), `motion`. All files share one `?v=` number, in `index.html` and `static/js/`. Raise it everywhere on each update, so browsers never mix old and new files.
+`static/css/`: `base` (colours, buttons), `start`, `map`, `panels`, `chat`, `layout` (screen sizes), `motion`, `simple` (Simple mode). All files share one `?v=` number, in `index.html` and `static/js/`. Raise it everywhere on each update, so browsers never mix old and new files.
 
 Run the checks with `node tests/<name>.mjs`.
 

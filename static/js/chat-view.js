@@ -1,8 +1,8 @@
 /** Group chat: messages, quick pings, the unread number and live photos. */
-import { closeCamera, bindCamera } from "./camera.js?v=20";
-import { sendMessage } from "./room-service.js?v=20";
-import { $, PIN_SVG, showToast, state } from "./room-state.js?v=20";
-import { LIMITS, cleanText, isSafePhotoUrl, normalizeSpot } from "./sanitize.js?v=20";
+import { closeCamera, bindCamera } from "./camera.js?v=21";
+import { sendMessage } from "./room-service.js?v=21";
+import { $, PIN_SVG, setText, showToast, state } from "./room-state.js?v=21";
+import { LIMITS, cleanText, isSafePhotoUrl, normalizeSpot } from "./sanitize.js?v=21";
 
 let seen = 0;
 let openSpot = () => {};
@@ -85,15 +85,25 @@ export function renderMessages() {
   renderUnread();
 }
 
+// My own messages and "Ana joined the room" are not worth a red number
+const fromOthers = () => Object.values(state.messages).filter((m) => m && m.type !== "system" && m.senderId !== state.myPeerId);
+
+/** "Ben and Maria": who wrote the last few messages. */
+function newestSenders(count) {
+  const newest = fromOthers().sort((a, b) => (a.sentAt || 0) - (b.sentAt || 0)).slice(-count);
+  const names = [...new Set(newest.map((m) => cleanText(m.senderName, LIMITS.name) || "Guest"))];
+  return names.length > 2 ? `${names.length} friends` : names.join(" and ");
+}
+
 export function renderUnread() {
-  // My own messages and "Ana joined the room" are not worth a red number
-  const total = Object.values(state.messages).filter((m) => m && m.type !== "system" && m.senderId !== state.myPeerId).length;
+  const total = fromOthers().length;
   if (isChatOnScreen()) seen = total;
   const unread = Math.max(0, total - seen);
   for (const badge of document.querySelectorAll("[data-unread]")) {
     badge.textContent = unread > 99 ? "99+" : String(unread);
     badge.classList.toggle("hidden", unread === 0);
   }
+  setText("unreadFrom", unread ? `${newestSenders(unread)} wrote` : "No new messages");
 }
 
 export function chatOpened() {

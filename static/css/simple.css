@@ -1,0 +1,453 @@
+/* Simple mode: bigger text and buttons, one page at a time on every screen size */
+[data-mode="full"] :is(.when-simple, .simple-bar) {
+  display: none !important;
+}
+
+.tile-pair {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-column: 1 / -1;
+  gap: 9px;
+}
+
+.tile-pair .tile {
+  flex-direction: row;
+  min-height: 48px;
+}
+
+[data-mode="simple"] {
+  font-size: 118.75%; /* everything sized in rem grows with it */
+}
+
+[data-mode="simple"] body {
+  font-size: 1rem;
+}
+
+[data-mode="simple"] :is(.when-full, .phone-only[data-more]) {
+  display: none !important;
+}
+
+[data-mode="simple"] h1 {
+  font-size: 1.75rem;
+}
+
+[data-mode="simple"] :is(small, .muted) {
+  font-size: 0.95rem;
+}
+
+[data-mode="simple"] .icon {
+  width: 28px;
+  height: 28px;
+}
+
+[data-mode="simple"] .btn {
+  min-height: 62px;
+}
+
+[data-mode="simple"] .btn.big {
+  min-height: 74px;
+  border-radius: 18px;
+}
+
+[data-mode="simple"] .btn.soft.outline {
+  border: 2px solid var(--line);
+  background: var(--page);
+}
+
+[data-mode="simple"] .round-btn {
+  width: 58px;
+  height: 58px;
+}
+
+/* Start page */
+[data-mode="simple"] .start-view {
+  gap: 18px;
+  padding-top: calc(var(--safe-top) + clamp(18px, 4dvh, 40px));
+}
+
+[data-mode="simple"] .start-head .btn {
+  min-height: 54px;
+}
+
+[data-mode="simple"] .start-body {
+  gap: 14px;
+}
+
+[data-mode="simple"] .field.big {
+  min-height: 70px;
+  border-width: 2.5px;
+  border-color: var(--accent);
+}
+
+[data-mode="simple"] .tick {
+  width: 32px;
+  height: 32px;
+}
+
+[data-mode="simple"] .tick-row:has(.switch) {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* The room: pages share one place, with the way back always under them */
+[data-mode="simple"] .room-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+[data-mode="simple"] .tab-view {
+  grid-area: 1 / 1;
+}
+
+/* Kept at full size while hidden, so the map is ready the moment it is opened */
+[data-mode="simple"] #mapView {
+  display: flex;
+  visibility: hidden;
+}
+
+[data-mode="simple"] #mapView.active {
+  visibility: visible;
+}
+
+[data-mode="simple"] :is(.bottom-nav, .peek, .map-tools > :not(.exit-full)),
+[data-mode="simple"] .room-app:not(.is-searching) .map-top {
+  display: none;
+}
+
+[data-mode="simple"] .simple-bar {
+  position: relative;
+  z-index: 16;
+  display: grid;
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
+  gap: 12px;
+  padding: 14px calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 16px) calc(var(--safe-left) + 18px);
+  background: var(--page);
+}
+
+[data-mode="simple"] :is([data-view="homeView"], .is-picking, .full-map) .simple-bar,
+[data-mode="simple"] .room-app:not([data-view="mapView"]) #whereBtn {
+  display: none;
+}
+
+[data-mode="simple"] [data-view="mapView"] .simple-bar {
+  margin-top: -22px;
+  padding-top: 20px;
+  border-radius: 26px 26px 0 0;
+  box-shadow: var(--shadow-up);
+}
+
+[data-mode="simple"] .room-app:not(.is-picking, .full-map) .map-bottom {
+  padding-bottom: 22px;
+}
+
+[data-mode="simple"] .map-credit {
+  font-size: 0.62rem;
+}
+
+/* Bigger faces and names on the map */
+[data-mode="simple"] .friend-avatar {
+  width: 58px;
+  height: 58px;
+  border-width: 4px;
+  font-size: 1.1rem;
+}
+
+[data-mode="simple"] :is(.friend-label, .spot-label) {
+  max-width: 210px;
+  padding: 3px 11px;
+  font-size: 1rem;
+}
+
+[data-mode="simple"] .spot-marker .pin-logo {
+  width: 54px;
+  height: 64px;
+}
+
+/* Home page */
+.home-view {
+  gap: 14px;
+  overflow-y: auto;
+  padding: calc(var(--safe-top) + 26px) calc(var(--safe-right) + 20px) calc(var(--safe-bottom) + 18px)
+    calc(var(--safe-left) + 20px);
+}
+
+.home-view > * {
+  flex: none;
+  width: min(100%, 560px);
+  margin-inline: auto;
+}
+
+.home-head h1 {
+  overflow-wrap: anywhere;
+}
+
+.home-head strong {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.3;
+}
+
+.home-list {
+  display: grid;
+  gap: 12px;
+}
+
+.home-btn {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 92px;
+  padding: 10px 20px;
+  border-radius: 18px;
+  background: var(--soft);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  text-decoration: none;
+}
+
+.home-btn .icon {
+  width: 32px;
+  height: 32px;
+}
+
+[data-mode="simple"] .home-btn small {
+  margin-top: 2px;
+  color: inherit;
+}
+
+.home-btn.main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.home-btn .badge {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  font-size: 1rem;
+}
+
+.home-foot {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+/* Every other button */
+[data-mode="simple"] .tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+[data-mode="simple"] .tile {
+  min-height: 88px;
+  font-size: 1rem;
+}
+
+[data-mode="simple"] .tile small {
+  font-size: 0.95rem;
+}
+
+[data-mode="simple"] .tile-pair .tile {
+  min-height: 66px;
+}
+
+[data-mode="simple"] :is(.tile[data-act="chat"], .tile[data-act="call"], .tile[data-act="simpleInvite"]) {
+  display: none; /* on the home page already, or not needed here */
+}
+
+[data-mode="simple"] .more-page > * {
+  flex: none;
+  width: min(100%, 560px);
+  margin-inline: auto;
+}
+
+[data-mode="simple"] .more-page {
+  scroll-padding-bottom: 180px; /* clear of the buttons that stay at the bottom */
+}
+
+[data-mode="simple"] .more-foot {
+  position: sticky;
+  bottom: calc(var(--safe-bottom) * -1 - 16px);
+  grid-auto-flow: row;
+  margin-top: auto;
+  padding: 10px 0 calc(var(--safe-bottom) + 16px);
+  margin-bottom: calc(var(--safe-bottom) * -1 - 16px);
+  background: var(--page);
+}
+
+/* Messages and call */
+[data-mode="simple"] .pings {
+  flex-wrap: wrap;
+}
+
+[data-mode="simple"] .pings button {
+  min-height: 54px;
+  padding: 0 16px;
+  border-radius: 27px;
+  font-size: 1rem;
+}
+
+[data-mode="simple"] :is(.msg-sender, .msg-system, .voice-banner p) {
+  font-size: 0.95rem;
+}
+
+[data-mode="simple"] .composer {
+  padding-bottom: 4px;
+}
+
+[data-mode="simple"] .composer .field {
+  min-height: 58px;
+  border-radius: 29px;
+}
+
+[data-mode="simple"] .place-links > * {
+  font-size: 1rem;
+}
+
+@media (max-width: 350px) {
+  [data-mode="simple"] {
+    font-size: 112.5%;
+  }
+
+  [data-mode="simple"] .brand .pin-logo {
+    display: none;
+  }
+
+  .home-btn {
+    padding: 10px 14px;
+  }
+}
+
+@media (max-height: 640px) and (orientation: portrait) {
+  .home-btn {
+    min-height: 76px;
+  }
+
+  .home-view {
+    padding-top: calc(var(--safe-top) + 16px);
+  }
+}
+
+/* Phones on their side: two columns, and the way back in one row */
+@media (max-height: 500px) and (orientation: landscape) {
+  .home-view > *,
+  [data-mode="simple"] .more-page > * {
+    width: 100%;
+  }
+
+  .home-view {
+    gap: 10px;
+    padding-top: calc(var(--safe-top) + 14px);
+  }
+
+  .home-list {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .home-btn {
+    min-height: 70px;
+  }
+
+  [data-mode="simple"] .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  [data-mode="simple"] .more-foot {
+    grid-auto-flow: column;
+  }
+
+  [data-mode="simple"] .simple-bar {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    padding-block: 8px calc(var(--safe-bottom) + 8px);
+  }
+
+  [data-mode="simple"] [data-view="mapView"] .simple-bar {
+    margin-top: 0;
+    border-radius: 0;
+  }
+
+  [data-mode="simple"] .room-app .map-bottom {
+    padding-bottom: 0 !important;
+  }
+
+  [data-mode="simple"] .simple-bar .btn {
+    min-height: 54px;
+  }
+
+  [data-mode="simple"] #callStatusSub {
+    display: none;
+  }
+
+  [data-mode="simple"] .call-stage {
+    gap: 4px;
+    padding: 8px 20px;
+  }
+
+  [data-mode="simple"] .call-stage h3 {
+    font-size: 1.1rem;
+  }
+
+  [data-mode="simple"] .call-avatars .avatar {
+    width: 48px;
+    height: 48px;
+    font-size: 1rem;
+  }
+
+  [data-mode="simple"] .call-controls {
+    grid-auto-flow: column;
+    width: min(100%, 600px);
+  }
+
+  [data-mode="simple"] .call-controls .btn {
+    min-height: 56px;
+    font-size: 1.05rem;
+  }
+}
+
+/* Tablets and PC: the same pages, kept to a comfortable width */
+@media (min-width: 600px) and (min-height: 501px) {
+  [data-mode="simple"] .sheet {
+    align-items: center;
+  }
+
+  [data-mode="simple"] .sheet-box {
+    width: 560px;
+  }
+
+  [data-mode="simple"] .pin-banner {
+    align-self: center;
+    width: 520px;
+    margin: 0 0 20px;
+    border-radius: 26px;
+  }
+
+  [data-mode="simple"] :is(.messages, .pings, .composer) {
+    padding-inline: max(16px, calc(50% - 350px));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .home-btn:not(.main):hover {
+    background: var(--soft-press);
+  }
+
+  .home-btn.main:hover {
+    filter: brightness(1.08);
+  }
+
+  /* Zoom buttons for a mouse */
+  [data-mode="simple"] .room-app:not(.full-map) .maplibregl-ctrl-bottom-right {
+    display: block;
+    bottom: 24px;
+  }
+}

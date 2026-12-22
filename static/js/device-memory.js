@@ -2,7 +2,7 @@
  * What this device remembers between visits: the user's name, their id and their rooms.
  * Nothing is kept unless they leave "Remember my name on this device" ticked.
  */
-import { generatePeerId } from "./room-service.js?v=20";
+import { generatePeerId } from "./room-service.js?v=21";
 
 const CONSENT = "meetpin_cookie_consent";
 const NAME = "meetpin_name";

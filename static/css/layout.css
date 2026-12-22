@@ -207,18 +207,18 @@
   }
 }
 
-/* Wide screens: the buttons stay open at the side */
+/* Wide screens: the buttons stay open at the side. Simple mode keeps one page at a time, see simple.css */
 @media (min-width: 900px) and (min-height: 501px) {
-  .room-app {
+  :where([data-mode="full"]) .room-app {
     display: grid;
     grid-template-columns: 370px minmax(0, 1fr);
   }
 
-  .room-main {
+  :where([data-mode="full"]) .room-main {
     min-width: 0;
   }
 
-  .more-page {
+  :where([data-mode="full"]) .more-page {
     position: static;
     display: flex;
     gap: 12px;
@@ -226,46 +226,46 @@
     border-right: 1px solid var(--line);
   }
 
-  .tile {
-    min-height: clamp(62px, 9.4dvh, 84px);
+  :where([data-mode="full"]) .tile {
+    min-height: clamp(58px, 8dvh, 84px);
   }
 
-  .more-foot {
+  :where([data-mode="full"]) .more-foot {
     margin-top: 0;
   }
 
-  .wide-only {
+  :where([data-mode="full"]) .wide-only {
     display: block !important;
   }
 
-  .more-place.wide-only {
+  :where([data-mode="full"]) .more-place.wide-only {
     display: flex !important;
   }
 
-  .phone-only,
-  .map-top,
-  .peek,
-  .people-btn,
-  .map-tools > :not(.exit-full) {
+  :where([data-mode="full"]) .phone-only,
+  :where([data-mode="full"]) .map-top,
+  :where([data-mode="full"]) .peek,
+  :where([data-mode="full"]) .people-btn,
+  :where([data-mode="full"]) .map-tools > :not(.exit-full) {
     display: none !important;
   }
 
-  .search {
+  :where([data-mode="full"]) .search {
     z-index: 6;
   }
 
-  .search-box {
+  :where([data-mode="full"]) .search-box {
     min-height: 50px;
     border: 1.5px solid var(--line);
     border-radius: var(--r);
     box-shadow: none;
   }
 
-  .map-row {
+  :where([data-mode="full"]) .map-row {
     padding-bottom: 12px;
   }
 
-  .pin-banner {
+  :where([data-mode="full"]) .pin-banner {
     align-self: center;
     width: 440px;
     margin-bottom: 20px;
@@ -274,78 +274,78 @@
     box-shadow: var(--shadow);
   }
 
-  .maplibregl-ctrl-bottom-right {
+  :where([data-mode="full"]) .maplibregl-ctrl-bottom-right {
     display: block;
   }
 
-  .sheet {
+  :where([data-mode="full"]) .sheet {
     padding-left: 370px;
     align-items: center;
     justify-content: center;
   }
 
-  .sheet[data-clear] {
+  :where([data-mode="full"]) .sheet[data-clear] {
     align-items: flex-start;
     justify-content: flex-end;
     padding-bottom: 32px;
   }
 
-  .sheet-box,
-  .sheet[data-clear] .sheet-box {
+  :where([data-mode="full"]) .sheet-box,
+  :where([data-mode="full"]) .sheet[data-clear] .sheet-box {
     width: 410px;
     border-radius: 24px;
     box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
   }
 
-  .sheet[data-clear] .sheet-box {
+  :where([data-mode="full"]) .sheet[data-clear] .sheet-box {
     max-height: 72dvh;
     margin-left: 18px;
   }
 
-  .full-map {
+  :where([data-mode="full"]) .full-map {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 
 /* Laptops and PC: chat stays open too */
 @media (min-width: 1180px) and (min-height: 501px) {
-  .room-main {
+  :where([data-mode="full"]) .room-main {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 350px;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  #mapView,
-  #chatView {
+  :where([data-mode="full"]) #mapView,
+  :where([data-mode="full"]) #chatView {
     display: flex;
   }
 
-  #chatView {
+  :where([data-mode="full"]) #chatView {
     border-left: 1px solid var(--line);
   }
 
-  #callView,
-  .bottom-nav {
+  :where([data-mode="full"]) #callView,
+  :where([data-mode="full"]) .bottom-nav {
     display: none !important;
   }
 
-  .pc-only {
+  :where([data-mode="full"]) .pc-only {
     display: flex !important;
   }
 
-  .pc-only.hidden {
+  :where([data-mode="full"]) .pc-only.hidden {
     display: none !important;
   }
 
-  .pings button {
+  :where([data-mode="full"]) .pings button {
     padding: 0 11px;
   }
 
-  .full-map .room-main {
+  :where([data-mode="full"]) .full-map .room-main {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .full-map #chatView {
+  :where([data-mode="full"]) .full-map #chatView {
     display: none;
   }
 }

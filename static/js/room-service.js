@@ -1,5 +1,5 @@
-import { MEETPIN_CONFIG } from "./config.js?v=20";
-import { isValidRoomCode } from "./sanitize.js?v=20";
+import { MEETPIN_CONFIG } from "./config.js?v=21";
+import { isValidRoomCode } from "./sanitize.js?v=21";
 
 let dbPromise = null;
 let fbDb = null;

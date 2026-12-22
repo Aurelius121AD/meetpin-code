@@ -1,6 +1,6 @@
 /** Live camera for chat photos. There is no gallery upload on purpose. */
-import { $, showToast } from "./room-state.js?v=20";
-import { isSafePhotoUrl } from "./sanitize.js?v=20";
+import { $, showToast } from "./room-state.js?v=21";
+import { isSafePhotoUrl } from "./sanitize.js?v=21";
 
 const MAX_SIDE = 960;
 let stream = null;

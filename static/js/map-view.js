@@ -1,9 +1,10 @@
 /** The map itself: its look, where it points, and what of it is not covered by controls. */
-import { MEETPIN_CONFIG } from "./config.js?v=20";
-import { addRouteLayers, mapCredit, mapStyle } from "./map-styles.js?v=20";
-import { $, state } from "./room-state.js?v=20";
-import { openSheetRect } from "./sheets.js?v=20";
-import { currentTheme, onThemeChange } from "./theme.js?v=20";
+import { MEETPIN_CONFIG } from "./config.js?v=21";
+import { addRouteLayers, mapCredit, mapStyle } from "./map-styles.js?v=21";
+import { isSimple } from "./mode.js?v=21";
+import { $, state } from "./room-state.js?v=21";
+import { openSheetRect } from "./sheets.js?v=21";
+import { currentTheme, onThemeChange } from "./theme.js?v=21";
 
 let map = null;
 let myDot = null;
@@ -111,12 +112,16 @@ export function flyTo(lng, lat, { zoom = 17, pitch = tilt(), bearing = map?.getB
 /** Shows all the points at once. */
 export function fitPoints(points, { edge = 50, pitch = state.is3D ? 25 : 0 } = {}) {
   if (!map || points.length === 0) return;
+  map.resize();
   if (points.length === 1) return flyTo(...points[0], { zoom: 16.5 });
   const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
   points.forEach((p) => bounds.extend(p));
-  const padding = coveredSpace(edge);
+  const padding = coveredSpace(isSimple() ? edge + 32 : edge); // bigger faces and names
   // Room for the pin and its name above the spot
-  if (map.getContainer().clientHeight - padding.top - padding.bottom > 170) padding.top += 45;
+  if (map.getContainer().clientHeight - padding.top - padding.bottom > 170) {
+    padding.top += 45;
+    if (isSimple()) padding.bottom += 50; // clear of the credit and the rounded panel
+  }
   // Tilted less, so the far end is not squeezed
   map.fitBounds(bounds, { padding, maxZoom: 16.5, pitch, duration: 900 });
 }
@@ -129,6 +134,7 @@ function crosshairPoint() {
 }
 
 export function putUnderCrosshair(lng, lat) {
+  map.resize(); // what is under the map may have just changed its height
   const { x, y, box } = crosshairPoint();
   const offset = [x - box.width / 2, y - box.height / 2];
   map.flyTo({ center: [lng, lat], zoom: 17.5, pitch: tilt(), offset, duration: 900 });
