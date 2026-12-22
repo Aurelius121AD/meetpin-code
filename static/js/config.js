@@ -6,6 +6,7 @@
 export const MEETPIN_CONFIG = {
   appName: "MeetPin",
   rootPath: "meetpin_rooms",
+  ownersPath: "meetpin_owners",
   defaultCenter: [120.585, 15.135], // Pampanga
   defaultZoom: 14,
   gpsUpdateIntervalMs: 4000,

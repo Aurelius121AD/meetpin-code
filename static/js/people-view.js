@@ -1,8 +1,9 @@
 /** The people in the room and the meeting spot: markers on the map and the People panel. */
-import { fitPoints, flyTo, getMap } from "./map-view.js?v=22";
-import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=22";
-import { forgetRoute, travelOf } from "./routes-view.js?v=22";
-import { hideSheet } from "./sheets.js?v=22";
+import { fitPoints, flyTo, getMap } from "./map-view.js?v=23";
+import { serverNow } from "./room-service.js?v=23";
+import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=23";
+import { forgetRoute, travelOf } from "./routes-view.js?v=23";
+import { hideSheet } from "./sheets.js?v=23";
 
 const markers = new Map();
 const rows = new Map();
@@ -17,6 +18,13 @@ export function onSpotPinTap(fn) {
 const isMe = (m) => m.id === state.myPeerId;
 const nameOf = (m) => (isMe(m) ? "You" : m.name);
 export const initials = (name) => name.slice(0, 2).toUpperCase();
+
+/** "5 min ago", for someone whose phone closed MeetPin or lost its connection. */
+function lastSeen(member) {
+  const minutes = Math.floor((serverNow() - member.awayAt) / 60_000);
+  if (minutes < 1) return "just now";
+  return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+}
 
 export function peopleLabel(count) {
   return `${count} ${count === 1 ? "person" : "people"}`;
@@ -89,8 +97,9 @@ function renderMarkers(list) {
       markers.set(m.id, marker);
     }
     marker.setLngLat([m.lng, m.lat]);
-    const trip = travelOf(m);
-    const when = trip ? (trip.here ? ", here" : `, ${trip.time}`) : "";
+    const trip = m.away ? null : travelOf(m);
+    const when = m.away ? `, ${lastSeen(m)}` : trip ? (trip.here ? ", here" : `, ${trip.time}`) : "";
+    marker.getElement().classList.toggle("away", m.away);
     marker.getElement().lastChild.textContent = nameOf(m) + when;
   }
   for (const [id, marker] of markers) {
@@ -105,13 +114,14 @@ function renderMarkers(list) {
 function renderRows(list) {
   const people = [...list].sort((a, b) => isMe(b) - isMe(a) || a.name.localeCompare(b.name));
   const wanted = people.map((m) => {
-    const trip = travelOf(m);
-    const note = !hasPosition(m) ? "Not sharing location" : trip?.here ? "At the meeting spot" : trip ? `${trip.distance} to go` : "Sharing location";
+    const trip = m.away ? null : travelOf(m);
+    const note = m.away ? `Last seen ${lastSeen(m)}` : !hasPosition(m) ? "Not sharing location" : trip?.here ? "At the meeting spot" : trip ? `${trip.distance} to go` : "Sharing location";
     return {
       id: m.id,
       title: nameOf(m),
       note: m.inCall ? `${note}, in call` : note,
       time: trip?.time || "",
+      away: m.away,
       at: hasPosition(m) ? m : null,
       paint: (avatar) => {
         avatar.style.background = m.color;
@@ -148,6 +158,7 @@ function renderRows(list) {
     }
     row.at = w.at;
     row.disabled = !w.at;
+    row.classList.toggle("away", Boolean(w.away));
     row.querySelector("strong").textContent = w.title;
     row.querySelector("small").textContent = w.note;
     row.lastChild.textContent = w.time;

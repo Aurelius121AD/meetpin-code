@@ -2,13 +2,15 @@
  * What this device remembers between visits: the user's name, their id, their rooms and the places they searched.
  * Nothing is kept unless they leave "Remember my name and searches on this device" ticked.
  */
-import { generatePeerId } from "./room-service.js?v=22";
+import { generatePeerId } from "./room-service.js?v=23";
 
 const CONSENT = "meetpin_cookie_consent";
 const NAME = "meetpin_name";
 const PEER = "meetpin_peer_id";
 const ROOMS = "meetpin_rooms";
+const OWNED = "meetpin_owned_rooms";
 const PLACES = "meetpin_places";
+const STAY = "meetpin_stay"; // see stay.js
 const MOST_PLACES = 20;
 
 function getCookie(name) {
@@ -31,6 +33,8 @@ let allowed = getCookie(CONSENT) === "allow";
 export function wantsMemory() {
   return sessionStorage.getItem("meetpin_cookie_choice") !== "decline";
 }
+
+export const mayRemember = () => allowed;
 
 export function savedName() {
   return allowed ? getCookie(NAME) || localStorage.getItem(NAME) || "" : "";
@@ -57,7 +61,7 @@ export function forgetEverything() {
   allowed = false;
   sessionStorage.setItem("meetpin_cookie_choice", "decline");
   [CONSENT, NAME, PEER].forEach(deleteCookie);
-  [NAME, PEER, ROOMS, PLACES].forEach((key) => localStorage.removeItem(key));
+  [NAME, PEER, ROOMS, OWNED, PLACES, STAY].forEach((key) => localStorage.removeItem(key));
 }
 
 export function rememberedRooms() {
@@ -77,6 +81,32 @@ export function forgetRoom(code) {
   const rooms = rememberedRooms();
   delete rooms[code];
   localStorage.setItem(ROOMS, JSON.stringify(rooms));
+  for (const store of [localStorage, sessionStorage]) {
+    const keys = ownedRooms(store);
+    if (!(code in keys)) continue;
+    delete keys[code];
+    store.setItem(OWNED, JSON.stringify(keys));
+  }
+}
+
+function ownedRooms(store) {
+  try {
+    return JSON.parse(store.getItem(OWNED)) || {};
+  } catch {
+    return {};
+  }
+}
+
+/** Keeps the key of a room created here: for this tab always, and longer only if the user allows it. */
+export function rememberOwnerKey(code, key) {
+  for (const store of allowed ? [localStorage, sessionStorage] : [sessionStorage]) {
+    store.setItem(OWNED, JSON.stringify({ ...ownedRooms(store), [code]: key }));
+  }
+}
+
+/** The key if this device created the room, else "". */
+export function savedOwnerKey(code) {
+  return ownedRooms(sessionStorage)[code] || ownedRooms(localStorage)[code] || "";
 }
 
 /** Places picked from search, latest first: [{ title, subtitle, lng, lat }]. */

@@ -2,13 +2,13 @@
  * Search for a place by name, nearest first. Each letter is answered at once from this device:
  * places searched before and every named place nearby. The internet then adds places farther away.
  */
-import { forgetPlaces, rememberPlace, rememberedPlaces } from "./device-memory.js?v=22";
-import { getMap } from "./map-view.js?v=22";
-import { areaNear, loadAround, nearbyPlaces } from "./nearby-places.js?v=22";
-import { distanceLabel, metresApart, pickPlaces, plain } from "./place-match.js?v=22";
-import { searchEverywhere, searchOnline } from "./place-services.js?v=22";
-import { $, state } from "./room-state.js?v=22";
-import { showRows } from "./search-list.js?v=22";
+import { forgetPlaces, rememberPlace, rememberedPlaces } from "./device-memory.js?v=23";
+import { getMap } from "./map-view.js?v=23";
+import { areaNear, loadAround, nearbyPlaces } from "./nearby-places.js?v=23";
+import { distanceLabel, metresApart, pickPlaces, plain } from "./place-match.js?v=23";
+import { searchEverywhere, searchOnline } from "./place-services.js?v=23";
+import { $, state } from "./room-state.js?v=23";
+import { showRows } from "./search-list.js?v=23";
 
 const TYPING_PAUSE_MS = 180;
 const MOST_RECENT = 5;

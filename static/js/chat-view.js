@@ -1,8 +1,8 @@
 /** Group chat: messages, quick pings, the unread number and live photos. */
-import { closeCamera, bindCamera } from "./camera.js?v=22";
-import { sendMessage } from "./room-service.js?v=22";
-import { $, PIN_SVG, setText, showToast, state } from "./room-state.js?v=22";
-import { LIMITS, cleanText, isSafePhotoUrl, normalizeSpot } from "./sanitize.js?v=22";
+import { closeCamera, bindCamera } from "./camera.js?v=23";
+import { sendMessage } from "./room-service.js?v=23";
+import { $, PIN_SVG, setText, showToast, state } from "./room-state.js?v=23";
+import { LIMITS, cleanText, isSafePhotoUrl, normalizeSpot } from "./sanitize.js?v=23";
 
 let seen = 0;
 let openSpot = () => {};

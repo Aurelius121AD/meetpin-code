@@ -399,6 +399,11 @@
   font-weight: 800;
 }
 
+.friend-marker.away .friend-avatar {
+  filter: grayscale(0.85);
+  opacity: 0.75;
+}
+
 .friend-label,
 .spot-label {
   position: absolute;

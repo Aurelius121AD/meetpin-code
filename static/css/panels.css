@@ -237,6 +237,11 @@
   opacity: 1;
 }
 
+.person.away .avatar {
+  filter: grayscale(0.85);
+  opacity: 0.75;
+}
+
 .person strong {
   display: block;
   overflow: hidden;

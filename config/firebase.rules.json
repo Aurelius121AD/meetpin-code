@@ -7,10 +7,19 @@
         ".read": true
       }
     },
+    "meetpin_owners": {
+      "$code": {
+        ".write": "!newData.exists() && (!root.child('meetpin_rooms/'+$code+'/meta/expiresAt').exists() || root.child('meetpin_rooms/'+$code+'/meta/expiresAt').val() <= now)",
+        "$key": {
+          ".write": "(data.exists() && !newData.exists()) || (newData.exists() && !data.parent().exists() && !root.child('meetpin_rooms/'+$code).exists() && newData.parent().parent().parent().child('meetpin_rooms/'+$code+'/meta').exists())",
+          ".validate": "$key.matches(/^[0-9a-f]{32}$/) && newData.val() === true"
+        }
+      }
+    },
     "meetpin_rooms": {
       "$code": {
         ".read": "$code.matches(/^[A-Z0-9]{4,8}$/)",
-        ".write": "!newData.exists() && (!data.exists() || !data.child('meta/expiresAt').exists() || data.child('meta/expiresAt').val() <= now)",
+        ".write": "!newData.exists() && (!data.exists() || !data.child('meta/expiresAt').exists() || data.child('meta/expiresAt').val() <= now || (root.child('meetpin_owners/'+$code).exists() && !newData.parent().parent().child('meetpin_owners/'+$code).exists()))",
         "meta": {
           ".write": "!data.exists() && newData.exists() && $code.matches(/^[A-Z0-9]{6,8}$/)",
           ".validate": "newData.hasChildren(['code','createdAt','expiresAt','createdBy'])",
@@ -59,6 +68,12 @@
               ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
             },
             "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "awayAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "leaveAt": {
               ".validate": "newData.isNumber()"
             },
             "$other": {

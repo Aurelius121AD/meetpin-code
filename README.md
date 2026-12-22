@@ -30,6 +30,7 @@ python -m http.server 8000
 |---|---|
 | `app.js` | Entering and leaving rooms, and connecting the parts below |
 | `start-page.js`, `time-picker.js`, `device-memory.js` | Start page, room time, what this device remembers |
+| `stay.js` | Keeps the user in their room when the phone closes or reloads the page, until they leave |
 | `map-view.js`, `map-styles.js`, `map-panels.js`, `sheets.js` | The map, its look, and the panels over it |
 | `people-view.js`, `routes-view.js`, `routing.js`, `route-sources.js`, `place-search.js` | Markers, routes and the search box |
 | `nearby-places.js`, `map-tiles.js`, `place-match.js`, `place-services.js`, `search-list.js` | Search: places nearby kept on the device, what fits and in which order, the internet services, the list |
@@ -46,7 +47,7 @@ Run the checks with `node tests/<name>.mjs`.
 ## Security
 - Data from other members is validated and escaped in `static/js/sanitize.js` before it is shown.
 - A Content Security Policy is set in both `index.html` and `vercel.json`; change them together.
-- `config/firebase.rules.json` holds the live database rules for MeetPin's own Firebase project (`meetpin-5d5a5`). A room can only be opened by someone who has its code, and the server refuses writes once it expires.
+- `config/firebase.rules.json` holds the live database rules for MeetPin's own Firebase project (`meetpin-5d5a5`). A room can only be opened by someone who has its code, and the server refuses writes once it expires. Only the device that created a room can end it early: it holds a secret key kept under `meetpin_owners`, which nobody can read, and the server deletes the room only together with that key. Publish these rules before any version of the app that needs them.
 - There is no login, so anyone with a room's code can act as any member of that room. Share codes only with people you trust.
 
 Publish the rules, then check them:

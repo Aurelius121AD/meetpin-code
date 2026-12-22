@@ -50,7 +50,11 @@ export function normalizeMembers(raw) {
       sharing: m.sharing === true && located,
       lat: located ? m.lat : null,
       lng: located ? m.lng : null,
-      inCall: m.inCall === true,
+      // Away: their phone lost the connection or closed the page, but they did not leave
+      away: Number.isFinite(m.awayAt),
+      awayAt: Number.isFinite(m.awayAt) ? m.awayAt : null,
+      leaveAt: Number.isFinite(m.leaveAt) ? m.leaveAt : null,
+      inCall: m.inCall === true && !Number.isFinite(m.awayAt),
       callId: typeof m.callId === "string" ? m.callId : null,
     };
   }

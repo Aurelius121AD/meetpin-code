@@ -1,5 +1,5 @@
-import { MEETPIN_CONFIG } from "./config.js?v=22";
-import { clearSignals, sendSignal, subscribeSignals, updateMember } from "./room-service.js?v=22";
+import { MEETPIN_CONFIG } from "./config.js?v=23";
+import { clearSignals, sendSignal, subscribeSignals, updateMember } from "./room-service.js?v=23";
 
 const MAX_ATTEMPTS_PER_PEER = 3;
 const RETRY_DELAY_MS = 2000;
@@ -89,8 +89,8 @@ export class VoiceCallManager {
 
     for (const [remoteId, peer] of this.peers) {
       const member = this.members[remoteId];
-      // A missing record can be a short network drop, so leave that to the connection state
-      const left = member && !member.inCall;
+      // Missing or away can be a short network drop, so leave that to the connection state
+      const left = member && !member.inCall && !member.away;
       const rejoined = member?.callId && peer.callId && member.callId !== peer.callId;
       if (left || rejoined) this._cleanupPeer(remoteId);
     }

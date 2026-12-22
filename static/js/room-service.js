@@ -1,5 +1,5 @@
-import { MEETPIN_CONFIG } from "./config.js?v=22";
-import { isValidRoomCode } from "./sanitize.js?v=22";
+import { MEETPIN_CONFIG } from "./config.js?v=23";
+import { isValidRoomCode } from "./sanitize.js?v=23";
 
 let dbPromise = null;
 let fbDb = null;
@@ -8,6 +8,7 @@ let fbMod = null;
 // Server clock offset, so a wrong phone clock cannot expire a room early
 let serverOffsetMs = 0;
 let clockSynced = false;
+let online = false;
 const connectListeners = new Set();
 
 // This device's own member record. Kept here so it can be restored in full
@@ -34,11 +35,15 @@ async function connectDb() {
     serverOffsetMs = Number(s.val()) || 0;
   });
   dbMod.onValue(dbMod.ref(fbDb, ".info/connected"), (s) => {
-    if (s.val() !== true) return;
+    online = s.val() === true;
+    if (!online) return;
     clockSynced = true;
     connectListeners.forEach((fn) => fn());
     restorePresence();
   });
+  // Browsers can keep the connection of a closed page open for a while: hang up, so friends see "last seen" at once
+  window.addEventListener("pagehide", () => dbMod.goOffline(fbDb));
+  window.addEventListener("pageshow", (e) => e.persisted && dbMod.goOnline(fbDb));
   return { db: fbDb, mod: fbMod };
 }
 
@@ -65,6 +70,12 @@ function roomPath(roomCode, child = "") {
   return `${MEETPIN_CONFIG.rootPath}/${roomCode}${child ? `/${child}` : ""}`;
 }
 
+/** The creator's secret key lives here. Nobody can read this part of the database, not even the creator. */
+function ownerPath(roomCode, key = "") {
+  if (!isValidRoomCode(roomCode)) throw new Error("Invalid room code.");
+  return `${MEETPIN_CONFIG.ownersPath}/${roomCode}${key ? `/${key}` : ""}`;
+}
+
 function randomInts(count) {
   return crypto.getRandomValues(new Uint32Array(count));
 }
@@ -79,6 +90,10 @@ export function generatePeerId() {
   return "u_" + Array.from(randomInts(3), (n) => n.toString(36).padStart(7, "0")).join("");
 }
 
+function generateOwnerKey() {
+  return Array.from(randomInts(4), (n) => n.toString(16).padStart(8, "0")).join("");
+}
+
 const AVATAR_COLORS = ["#0ea5e9", "#2563eb", "#0891b2", "#10b981", "#8b5cf6", "#f59e0b", "#ec4899"];
 export function pickAvatarColor(seed) {
   let hash = 0;
@@ -86,19 +101,18 @@ export function pickAvatarColor(seed) {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
+/** Returns the secret key that lets this device end the room for everyone. */
 export async function createRoom(roomCode, durationHours, hostName) {
   const { db, mod } = await ensureDb();
   await waitForServerClock();
   const now = serverNow();
   const expiresAt = now + durationHours * 3600 * 1000;
-  const roomRef = mod.ref(db, roomPath(roomCode, "meta"));
-  await mod.set(roomRef, {
-    code: roomCode,
-    createdAt: now,
-    expiresAt,
-    createdBy: hostName,
+  const key = generateOwnerKey();
+  await mod.update(mod.ref(db), {
+    [roomPath(roomCode, "meta")]: { code: roomCode, createdAt: now, expiresAt, createdBy: hostName },
+    [ownerPath(roomCode, key)]: true,
   });
-  return { code: roomCode, createdAt: now, expiresAt };
+  return key;
 }
 
 export async function getRoomMeta(roomCode) {
@@ -108,15 +122,23 @@ export async function getRoomMeta(roomCode) {
   const meta = snap.val();
   // Auto-delete expired rooms from Firebase so temporary chats don't stay stored
   if (meta.expiresAt && (await waitForServerClock()) && serverNow() > meta.expiresAt) {
-    await mod.remove(mod.ref(db, roomPath(roomCode)));
+    await deleteRoom(roomCode);
     return { ...meta, expiredDeleted: true };
   }
   return meta;
 }
 
+/** Only works once the room is over. */
 export async function deleteRoom(roomCode) {
   const { db, mod } = await ensureDb();
-  await mod.remove(mod.ref(db, roomPath(roomCode)));
+  await mod.update(mod.ref(db), { [roomPath(roomCode)]: null, [ownerPath(roomCode)]: null });
+}
+
+/** Deletes a room before its time. The database only accepts this together with the creator's key. */
+export async function endRoomEarly(roomCode, key) {
+  const { db, mod } = await ensureDb();
+  if (!online) throw new Error("No connection"); // else it would wait, and end the room at some later moment
+  await mod.update(mod.ref(db), { [roomPath(roomCode)]: null, [ownerPath(roomCode, key)]: null });
 }
 
 function memberRefFor(mod, db, roomCode, peerId) {
@@ -130,25 +152,27 @@ function isPresent(roomCode, peerId) {
 async function writePresence() {
   const { roomCode, peerId, record } = presence;
   const memberRef = memberRefFor(fbMod, fbDb, roomCode, peerId);
-  // Register the cleanup first so a drop between the two calls leaves no ghost
-  await Promise.all([
-    fbMod.onDisconnect(memberRef).remove(),
-    fbMod.set(memberRef, { ...record, updatedAt: serverNow() }),
-  ]);
+  await fbMod.set(memberRef, { ...record, updatedAt: serverNow() });
+  // A lost connection is not leaving: friends see "last seen" until I am back or leave myself.
+  // Registered second, because the rules only allow marking someone who is already in the room.
+  if (isPresent(roomCode, peerId)) await fbMod.onDisconnect(memberRef).update({ awayAt: fbMod.serverTimestamp() });
 }
 
-/** Re-adds this device's full member record after Firebase removed it. */
+/** Puts back this device's full member record after Firebase marked it as away or it was removed. */
 export function restorePresence() {
   if (presence) writePresence().catch((err) => console.warn("Could not restore presence:", err));
 }
 
-export async function joinMember(roomCode, peerId, name) {
-  await ensureDb();
+/** returning: keep showing friends my last place until the GPS has a new one. */
+export async function joinMember(roomCode, peerId, name, { returning = false } = {}) {
+  const { db, mod } = await ensureDb();
+  const old = returning ? (await mod.get(memberRefFor(mod, db, roomCode, peerId))).val() : null;
+  const kept = old?.sharing ? { sharing: true, lat: old.lat ?? null, lng: old.lng ?? null } : {};
   const color = pickAvatarColor(peerId + name);
   presence = {
     roomCode,
     peerId,
-    record: { id: peerId, name, color, sharing: false, inCall: false, callId: null, lat: null, lng: null },
+    record: { id: peerId, name, color, sharing: false, inCall: false, callId: null, lat: null, lng: null, ...kept },
   };
   await writePresence();
   return color;
@@ -167,6 +191,12 @@ export async function leaveMember(roomCode, peerId) {
   if (isPresent(roomCode, peerId)) presence = null;
   const memberRef = memberRefFor(mod, db, roomCode, peerId);
   await Promise.all([mod.onDisconnect(memberRef).cancel(), mod.remove(memberRef)]);
+}
+
+/** Takes out someone whose own auto leave time passed while their page was closed. */
+export async function removeMember(roomCode, peerId) {
+  const { db, mod } = await ensureDb();
+  await mod.remove(memberRefFor(mod, db, roomCode, peerId));
 }
 
 export async function setMeetingSpot(roomCode, spot) {

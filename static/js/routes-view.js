@@ -1,9 +1,9 @@
 /** Everyone's way to the meeting spot: the lines, my choices, and how long it takes. */
-import { MEETPIN_CONFIG } from "./config.js?v=22";
-import { fitPoints, getMap, setRouteCredit } from "./map-view.js?v=22";
-import { $, hasPosition, setText, state } from "./room-state.js?v=22";
-import { createRouteSource } from "./route-sources.js?v=22";
-import { createRoutePlanner } from "./routing.js?v=22";
+import { MEETPIN_CONFIG } from "./config.js?v=23";
+import { fitPoints, getMap, setRouteCredit } from "./map-view.js?v=23";
+import { $, hasPosition, setText, state } from "./room-state.js?v=23";
+import { createRouteSource } from "./route-sources.js?v=23";
+import { createRoutePlanner } from "./routing.js?v=23";
 
 const HERE_METRES = 100;
 let onReady = () => {};

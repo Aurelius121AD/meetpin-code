@@ -1,9 +1,9 @@
 /** Start page: name, room time, auto leave and room code. Knows nothing about the room itself. */
-import { savedName, wantsMemory } from "./device-memory.js?v=22";
-import { isSimple, onModeChange } from "./mode.js?v=22";
-import { isValidRoomCode } from "./sanitize.js?v=22";
-import { $, setText } from "./room-state.js?v=22";
-import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=22";
+import { savedName, wantsMemory } from "./device-memory.js?v=23";
+import { isSimple, onModeChange } from "./mode.js?v=23";
+import { isValidRoomCode } from "./sanitize.js?v=23";
+import { $, setText } from "./room-state.js?v=23";
+import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=23";
 
 export const DAY_MINUTES = 24 * 60;
 export const AUTO_LEAVE_TIMES = {
@@ -23,11 +23,15 @@ export function showTimeHint(node, problem, text) {
   node.classList.toggle("problem", Boolean(problem));
 }
 
-/** onStart(options) and onJoin(code, options) may throw an Error whose message is shown to the user. */
-export function createStartPage({ onStart, onJoin }) {
+/**
+ * onStart(options), onJoin(code, options) and onCheck(code) may throw an Error whose message is shown to
+ * the user. Its roomGone is true when that room is over.
+ */
+export function createStartPage({ onStart, onJoin, onCheck }) {
   const views = ["nameView", "timeView", "codeView"].map($);
   const buttons = [$("primaryStartBtn"), $("secondaryStartBtn"), $("joinRoomBtn")];
   let linkCode = null; // the room of the invite link that was opened
+  let isBusy = false;
   let roomMinutes = 240;
   let leaveMinutes = 60;
 
@@ -50,7 +54,8 @@ export function createStartPage({ onStart, onJoin }) {
     $("secondaryStartBtn").textContent = linkCode ? "Start a new room" : "I have a room code";
     // Someone invited in Simple mode has one thing to do: join
     $("secondaryStartBtn").classList.toggle("hidden", simple && Boolean(linkCode));
-    document.querySelector(".start-time").classList.toggle("hidden", simple && Boolean(linkCode));
+    $("startTimeRow").classList.toggle("hidden", simple && Boolean(linkCode));
+    $("otherCodeRow").classList.toggle("hidden", simple || !linkCode);
     $("nameTitle").textContent = simple && linkCode ? "You are invited to meet up" : "What's your name?";
     $("shareTick").className = simple ? "switch" : "tick";
   };
@@ -58,6 +63,20 @@ export function createStartPage({ onStart, onJoin }) {
   const setLink = (code) => {
     linkCode = code;
     renderButtons();
+  };
+
+  /** An invite can be hours old: say so before the user taps Join. */
+  const checkInvite = async () => {
+    const code = linkCode;
+    if (!code || isBusy || $("lobbyScreen").classList.contains("hidden")) return;
+    try {
+      await onCheck(code);
+    } catch (err) {
+      if (!err.roomGone || linkCode !== code || isBusy) return; // no internet is not a closed room
+      window.history.replaceState({}, "", window.location.pathname);
+      setLink(null);
+      showError(`Room ${code} is no longer open. Start a new room, or type another code.`, true);
+    }
   };
 
   const nameOrAsk = () => {
@@ -69,12 +88,13 @@ export function createStartPage({ onStart, onJoin }) {
     return null;
   };
 
-  const run = async (button, busyText, action) => {
+  const run = async (button, busyText, action, code = null) => {
     const name = nameOrAsk();
     if (!name) return;
     showError("");
     const label = button.textContent;
     button.textContent = busyText;
+    isBusy = true;
     buttons.forEach((b) => (b.disabled = true));
     try {
       await action({
@@ -85,9 +105,12 @@ export function createStartPage({ onStart, onJoin }) {
         autoLeaveMinutes: $("startAutoLeave").checked ? leaveMinutes : null,
       });
     } catch (err) {
-      if (err.roomGone) linkCode = null; // that invite no longer works: offer a new room
+      // A room that is over is forgotten; any other trouble leaves its button there to try again
+      if (err.roomGone) window.history.replaceState({}, "", window.location.pathname);
+      if (err.roomGone || code) linkCode = err.roomGone ? null : code;
       showError(err.message || "Something went wrong. Please try again.");
     } finally {
+      isBusy = false;
       buttons.forEach((b) => (b.disabled = false));
       button.textContent = label;
       renderButtons();
@@ -98,7 +121,7 @@ export function createStartPage({ onStart, onJoin }) {
   const join = (button, code) => {
     if (!isValidRoomCode(code)) return showError("That code does not look right. It has 6 letters and numbers.");
     // Auto leave set on the room time page is only for a room I start
-    run(button, "Joining…", (options) => onJoin(code, { ...options, autoLeaveMinutes: null }));
+    run(button, "Joining…", (options) => onJoin(code, { ...options, autoLeaveMinutes: null }), code);
   };
 
   const refreshTimes = () => {
@@ -156,13 +179,15 @@ export function createStartPage({ onStart, onJoin }) {
   );
 
   $("primaryStartBtn").addEventListener("click", (e) => (linkCode ? join(e.target, linkCode) : start(e.target)));
-  $("secondaryStartBtn").addEventListener("click", (e) => {
-    if (linkCode) return start(e.target);
+  const askCode = () => {
     if (!nameOrAsk()) return;
     showError("");
     show("codeView");
     $("roomCodeInput").focus();
-  });
+  };
+  $("secondaryStartBtn").addEventListener("click", (e) => (linkCode ? start(e.target) : askCode()));
+  $("otherCodeBtn").addEventListener("click", askCode);
+  document.addEventListener("visibilitychange", () => document.hidden || checkInvite());
   $("joinRoomBtn").addEventListener("click", (e) => join(e.target, $("roomCodeInput").value.trim().toUpperCase()));
   $("displayNameInput").addEventListener("keydown", (e) => e.key === "Enter" && $("primaryStartBtn").click());
   $("roomCodeInput").addEventListener("keydown", (e) => e.key === "Enter" && $("joinRoomBtn").click());
@@ -174,6 +199,18 @@ export function createStartPage({ onStart, onJoin }) {
   setLink(isValidRoomCode(invited) ? invited : null);
 
   return {
+    /** The code in the invite link that was opened, or null. */
+    get invite() {
+      return linkCode;
+    },
+    checkInvite,
+    /** Goes back into a room this device never left. */
+    goBack(code, name) {
+      $("displayNameInput").value = name;
+      setLink(code);
+      return run($("primaryStartBtn"), "Going back to your room…", (options) => onJoin(code, { ...options, isBack: true }), code);
+    },
+    offer: setLink,
     /** Back from a room, with a message if there is something to explain. */
     open(message = "") {
       $("roomCodeInput").value = "";

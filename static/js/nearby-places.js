@@ -1,6 +1,6 @@
 /** Every named place around the user, kept on the device so search can answer on each letter. */
-import { readPoints } from "./map-tiles.js?v=22";
-import { metresApart, plain } from "./place-match.js?v=22";
+import { readPoints } from "./map-tiles.js?v=23";
+import { metresApart, plain } from "./place-match.js?v=23";
 
 // The same free tiles the map is drawn from, so many are already on the device
 const TILES_INFO = "https://tiles.openfreemap.org/planet";
