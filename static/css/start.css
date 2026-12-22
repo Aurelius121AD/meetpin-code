@@ -23,6 +23,18 @@
     calc(var(--safe-bottom) + 20px) calc(var(--safe-left) + 24px);
 }
 
+.start-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.start-head .btn {
+  padding: 0 14px;
+  font-size: 0.95rem;
+}
+
 .start-body {
   display: grid;
   gap: 18px;
@@ -134,7 +146,7 @@
     padding-top: calc(var(--safe-top) + 14px);
   }
 
-  .start-view > .brand,
+  .start-view > .start-head,
   .start-view > .back-btn {
     grid-column: 1 / -1;
   }

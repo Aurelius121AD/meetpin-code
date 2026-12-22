@@ -23,7 +23,7 @@
   <script src="https://unpkg.com/@turf/turf@7.5.1/turf.min.js" integrity="sha384-fGlxiSRJe28xk/Jqxiwk1lJzlwiZLAfpkOuvvnvBwtEyeDyoBW86I0nQK4OLmZ5M" crossorigin="anonymous"></script>
 
   <link rel="stylesheet" href="./static/css/base.css?v=1" />
-  <link rel="stylesheet" href="./static/css/start.css?v=1" />
+  <link rel="stylesheet" href="./static/css/start.css?v=2" />
   <link rel="stylesheet" href="./static/css/map.css?v=1" />
   <link rel="stylesheet" href="./static/css/panels.css?v=1" />
   <link rel="stylesheet" href="./static/css/chat.css?v=1" />
@@ -35,11 +35,14 @@
   <main id="lobbyScreen" class="start">
     <div class="start-card">
       <section id="nameView" class="start-view">
-        <div class="brand"><svg class="pin-logo" viewBox="0 0 24 28" aria-hidden="true"><path d="M12 27C7 20 2.5 16 2.5 10.5a9.5 9.5 0 0 1 19 0C21.5 16 17 20 12 27Z"/><circle cx="12" cy="10.5" r="3.600"/></svg><span>MeetPin</span></div>
+        <header class="start-head">
+          <div class="brand"><svg class="pin-logo" viewBox="0 0 24 28" aria-hidden="true"><path d="M12 27C7 20 2.5 16 2.5 10.5a9.5 9.5 0 0 1 19 0C21.5 16 17 20 12 27Z"/><circle cx="12" cy="10.5" r="3.600"/></svg><span>MeetPin</span></div>
+          <button class="btn soft small" type="button" data-act="theme"><svg class="icon when-light" aria-hidden="true"><use href="./static/img/icons.svg?v=1#moon" /></svg><svg class="icon when-dark" aria-hidden="true"><use href="./static/img/icons.svg?v=1#sun" /></svg><span class="when-light">Dark mode</span><span class="when-dark">Light mode</span></button>
+        </header>
         <div class="start-body">
           <h1><label for="displayNameInput">What's your name?</label></h1>
           <input id="displayNameInput" class="field big" type="text" maxlength="20" placeholder="Your name" autocomplete="name" enterkeyhint="go" />
-          <label class="tick-row"><input id="rememberTick" class="tick" type="checkbox" checked /><span>Remember my name on this phone</span></label>
+          <label class="tick-row"><input id="rememberTick" class="tick" type="checkbox" checked /><span>Remember my name on this device</span></label>
           <label class="tick-row"><input id="shareTick" class="tick" type="checkbox" checked /><span>Share my location in the room<small>Your browser asks you to allow it first.</small></span></label>
         </div>
         <div class="start-actions">

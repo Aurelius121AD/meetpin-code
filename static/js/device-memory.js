@@ -1,6 +1,6 @@
 /**
  * What this device remembers between visits: the user's name, their id and their rooms.
- * Nothing is kept unless they leave "Remember my name on this phone" ticked.
+ * Nothing is kept unless they leave "Remember my name on this device" ticked.
  */
 import { generatePeerId } from "./room-service.js?v=10";
 
