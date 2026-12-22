@@ -138,6 +138,13 @@
   }
 }
 
+/* Zoom buttons move up while the meeting panel is open, clear of the full screen button */
+@media (max-width: 699px) and (orientation: portrait) {
+  #mapView:has(.map-sheet:not(.folded)) .maplibregl-ctrl-top-right {
+    top: 41% !important;
+  }
+}
+
 /* Very short phones (iPhone SE, 1st gen): pinch zoom instead of buttons */
 @media (max-height: 620px) and (orientation: portrait) {
   .maplibregl-ctrl-top-right {

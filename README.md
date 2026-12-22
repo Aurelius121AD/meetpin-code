@@ -11,6 +11,7 @@ Create a temporary meetup room in 1 tap (no account needed), share the link with
 - **Realtime Sync & Signaling:** Firebase Realtime Database (Spark Plan, `/meetpin_rooms/{roomCode}`)
 - **Voice Call:** WebRTC (`RTCPeerConnection`) + Google Public STUN
 - **Hosting:** Vercel and GitHub Pages (free HTTPS required for GPS & Microphone)
+- **Road routes:** free OpenStreetMap routing server (Valhalla, run by FOSSGIS), with up to three choices, shortest first. It receives the coordinates of a member and of the meeting spot, never names or room codes. If it is down, a dashed straight line is shown.
 
 ## Run locally
 Serve the folder over HTTP, then open http://localhost:8000 (it uses the live Firebase database):

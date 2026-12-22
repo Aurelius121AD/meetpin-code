@@ -31,7 +31,8 @@ import {
   locationSteps,
   watchLocation,
 } from "./location.js?v=1";
-import { createMapPanels } from "./map-panels.js?v=2";
+import { createMapPanels } from "./map-panels.js?v=3";
+import { createRoutePlanner } from "./routing.js?v=1";
 import { VoiceCallManager } from "./voice-call.js?v=6";
 
 function getCookie(name) {
@@ -182,6 +183,7 @@ const el = {
   mapBottom: document.getElementById("mapBottom"),
   mapSheet: document.getElementById("mapSheet"),
   mapSheetMiniTitle: document.getElementById("mapSheetMiniTitle"),
+  routeRow: document.getElementById("routeRow"),
   mapSheetMiniShare: document.getElementById("mapSheetMiniShare"),
   meetingSpotName: document.getElementById("meetingSpotName"),
   setPinBtn: document.getElementById("setPinBtn"),
@@ -506,6 +508,7 @@ function closeRoomUi() {
   // Clear markers & reset UI to Lobby
   for (const item of memberMarkers.values()) item.marker.remove();
   memberMarkers.clear();
+  routePlanner.clear();
   if (meetingMarker) {
     meetingMarker.remove();
     meetingMarker = null;
@@ -545,6 +548,8 @@ function initMap() {
   // Tap any spot on the map to pop up the bottom-left 360° Street View preview card
   map.on("click", (e) => {
     if (closeSearchResults() || state.isPickingPin) return;
+    const option = routeOptionAt(e.point);
+    if (option >= 0) return chooseRoute(option);
     showStreetViewCard(e.lngLat.lat, e.lngLat.lng, "This spot");
   });
   // Dragging the map means the user is done with the list
@@ -771,45 +776,150 @@ async function searchPlacesFree(query) {
   el.searchResults.classList.remove("hidden");
 }
 
+const routePlanner = createRoutePlanner({ onRoute: () => renderMembersOnMap() });
+
+/** White chevron that points along the route, drawn here so no image file is needed. */
+function routeArrowImage() {
+  const size = 28;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 5;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(10, 6);
+  ctx.lineTo(18, 14);
+  ctx.lineTo(10, 22);
+  ctx.stroke();
+  return ctx.getImageData(0, 0, size, size);
+}
+
 function ensureLinesLayer() {
   if (!map || map.getSource("friend-lines")) return;
+  if (!map.hasImage("route-arrow")) map.addImage("route-arrow", routeArrowImage(), { pixelRatio: 2 });
   map.addSource("friend-lines", {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
+    attribution:
+      'Routes &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a>, Valhalla',
   });
+  // kind: "mine" (the way I chose), "option" (my other ways), "friend", "straight" (no road route)
+  const addLine = (id, kind, paint) =>
+    map.addLayer({
+      id,
+      type: "line",
+      source: "friend-lines",
+      filter: ["==", ["get", "kind"], kind],
+      layout: kind === "straight" ? {} : { "line-cap": "round", "line-join": "round" },
+      paint,
+    });
+  addLine("route-option-edge", "option", { "line-color": "#475569", "line-width": 8 });
+  addLine("route-option", "option", { "line-color": "#cbd5e1", "line-width": 5 });
+  addLine("route-friend", "friend", { "line-color": "#38bdf8", "line-width": 4, "line-opacity": 0.92 });
+  addLine("route-straight", "straight", {
+    "line-color": "#38bdf8",
+    "line-width": 3.5,
+    "line-dasharray": [2, 2],
+    "line-opacity": 0.92,
+  });
+  addLine("route-mine-edge", "mine", { "line-color": "#ffffff", "line-width": 12 });
+  addLine("route-mine", "mine", { "line-color": "#0284c7", "line-width": 8 });
   map.addLayer({
-    id: "friend-lines-layer",
-    type: "line",
+    id: "route-mine-arrows",
+    type: "symbol",
     source: "friend-lines",
-    paint: {
-      "line-color": "#38bdf8",
-      "line-width": 3.5,
-      "line-dasharray": [2, 2],
-      "line-opacity": 0.92,
+    filter: ["==", ["get", "kind"], "mine"],
+    layout: {
+      "symbol-placement": "line",
+      "symbol-spacing": 60,
+      "icon-image": "route-arrow",
+      "icon-size": 0.55,
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
     },
   });
+}
+
+/** The way from a member to the meeting spot, or null if either is unknown. Only I get choices. */
+function routeOf(m) {
+  if (!state.meetingSpot || !m?.sharing || typeof m.lat !== "number" || typeof m.lng !== "number") return null;
+  const to = [state.meetingSpot.lng, state.meetingSpot.lat];
+  return routePlanner.route(m.id, [m.lng, m.lat], to, { choices: m.id === state.myPeerId });
 }
 
 function updateConnectionLines() {
   if (!map || !map.getSource("friend-lines")) return;
   const features = [];
-  if (state.meetingSpot) {
-    for (const m of Object.values(state.members)) {
-      if (m && m.sharing && typeof m.lat === "number" && typeof m.lng === "number") {
-        features.push({
-          type: "Feature",
-          geometry: {
-            type: "LineString",
-            coordinates: [
-              [m.lng, m.lat],
-              [state.meetingSpot.lng, state.meetingSpot.lat],
-            ],
-          },
-        });
-      }
-    }
+  const add = (line, kind, index = 0) =>
+    features.push({ type: "Feature", properties: { kind, index }, geometry: { type: "LineString", coordinates: line } });
+
+  for (const m of Object.values(state.members)) {
+    const route = routeOf(m);
+    if (!route) continue;
+    if (route.options.length === 0) add(route.line, "straight");
+    else if (m.id !== state.myPeerId) add(route.line, "friend");
+    else route.options.forEach((o, i) => add(o.line, i === route.chosen ? "mine" : "option", i));
   }
   map.getSource("friend-lines").setData({ type: "FeatureCollection", features });
+}
+
+/** Buttons for my ways to the meeting spot, shortest first. */
+function renderRouteChoices() {
+  const options = routeOf(state.members[state.myPeerId])?.options || [];
+  const chosen = options.length ? routeOf(state.members[state.myPeerId]).chosen : 0;
+  el.routeRow.classList.toggle("hidden", options.length === 0);
+
+  // Keep the buttons in place while the numbers change, so a tap is never lost
+  while (el.routeRow.children.length > options.length) el.routeRow.lastChild.remove();
+  while (el.routeRow.children.length < options.length) {
+    const index = el.routeRow.children.length;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "route-chip";
+    btn.append(document.createElement("strong"), document.createElement("span"));
+    btn.addEventListener("click", () => chooseRoute(index));
+    el.routeRow.append(btn);
+  }
+
+  const fastest = Math.min(...options.map((o) => o.seconds));
+  options.forEach((o, i) => {
+    const btn = el.routeRow.children[i];
+    const names = [i === 0 && "Shortest", o.seconds === fastest && "Fastest"].filter(Boolean);
+    const name = options.length === 1 ? "Your route" : names.join(" & ") || `Option ${i + 1}`;
+    btn.firstChild.textContent = name;
+    btn.lastChild.textContent = `${minutesLabel(o.seconds)} • ${distanceLabel(o.metres)}`;
+    btn.setAttribute("aria-pressed", String(i === chosen));
+  });
+}
+
+function minutesLabel(seconds) {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`;
+}
+
+function distanceLabel(metres) {
+  return metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`;
+}
+
+/** Follows another of my routes and shows all of it on the map. */
+function chooseRoute(index) {
+  routePlanner.choose(state.myPeerId, index);
+  renderMembersOnMap();
+  const line = routeOf(state.members[state.myPeerId])?.line;
+  if (!map || !line) return;
+  const bounds = new maplibregl.LngLatBounds(line[0], line[0]);
+  line.forEach((p) => bounds.extend(p));
+  // Tilted less, so the far end of the route is not squeezed
+  map.fitBounds(bounds, { padding: visibleMapPadding(26), maxZoom: 16.5, pitch: state.is3D ? 25 : 0, duration: 900 });
+}
+
+/** Index of my other route under a tap, or -1. */
+function routeOptionAt({ x, y }) {
+  if (!map.getLayer("route-option")) return -1;
+  const reach = 12; // finger-sized
+  const box = [[x - reach, y - reach], [x + reach, y + reach]];
+  return map.queryRenderedFeatures(box, { layers: ["route-option"] })[0]?.properties.index ?? -1;
 }
 
 function renderMeetingSpot() {
@@ -840,16 +950,16 @@ function renderMeetingSpot() {
   }
 }
 
-function computeEtaLabel(lat, lng) {
-  if (!state.meetingSpot || typeof lat !== "number") return "";
-  const km = turf.distance(
-    turf.point([lng, lat]),
+function computeEtaLabel(member) {
+  const route = routeOf(member);
+  if (!route) return "";
+  const straightKm = turf.distance(
+    turf.point([member.lng, member.lat]),
     turf.point([state.meetingSpot.lng, state.meetingSpot.lat]),
     { units: "kilometers" }
   );
-  if (km < 0.1) return "Here";
-  const mins = Math.max(1, Math.round((km / MEETPIN_CONFIG.avgTravelSpeedKmh) * 60));
-  return `${mins} min`;
+  if (straightKm < 0.1) return "Here";
+  return minutesLabel(route.seconds ?? (route.metres / 1000 / MEETPIN_CONFIG.avgTravelSpeedKmh) * 3600);
 }
 
 function renderMembersOnMap() {
@@ -862,7 +972,7 @@ function renderMembersOnMap() {
     if (!m || !m.sharing || typeof m.lat !== "number" || typeof m.lng !== "number") continue;
     activeIds.add(m.id);
 
-    const eta = computeEtaLabel(m.lat, m.lng);
+    const eta = computeEtaLabel(m);
     const displayName = m.id === state.myPeerId ? "You" : m.name;
     const badgeText = eta ? `${displayName} • ${eta}` : displayName;
 
@@ -890,11 +1000,13 @@ function renderMembersOnMap() {
     if (!activeIds.has(id)) {
       item.marker.remove();
       memberMarkers.delete(id);
+      routePlanner.forget(id);
     }
   }
 
   renderMemberJumpChips(list);
   updateConnectionLines();
+  renderRouteChoices();
 }
 
 function renderMemberJumpChips(membersList) {
@@ -943,15 +1055,14 @@ function renderMemberJumpChips(membersList) {
 }
 
 /** Space covered by the controls, so Fit All keeps everyone in the visible part of the map. */
-function visibleMapPadding() {
+function visibleMapPadding(edge = 50) {
   const box = map.getContainer().getBoundingClientRect();
   const top = el.mapTop.getBoundingClientRect();
   const bottom = el.mapBottom.getBoundingClientRect();
-  const edge = 50;
 
   // Phones and tablets in portrait: controls span the width, above and below
   if (top.width > box.width * 0.6) {
-    const pad = { top: Math.max(0, top.bottom - box.top) + edge, bottom: box.bottom - bottom.top + 30, left: edge, right: edge };
+    const pad = { top: Math.max(0, top.bottom - box.top) + edge, bottom: box.bottom - bottom.top + edge * 0.6, left: edge, right: edge };
     return box.height - pad.top - pad.bottom > 80 ? pad : edge;
   }
   // Landscape and PC: controls sit at the side

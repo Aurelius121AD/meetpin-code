@@ -1,0 +1,150 @@
+/* ==========================================================================
+   MeetPin — Motion (loaded last)
+
+   Only opacity, scale and translate move, so phones stay smooth. Uses the
+   separate scale/translate properties, which leave each element's own
+   `transform` (centring, swiping) alone.
+   ========================================================================== */
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Buttons sink under the finger at once and ease back */
+  button,
+  .btn-primary,
+  .sv-orbit-btn {
+    transition: scale 0.28s var(--ease-out), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease,
+      opacity 0.2s ease;
+  }
+
+  :where(button, .btn-primary, .sv-orbit-btn):active:not(:disabled) {
+    scale: 0.95;
+    transition-duration: 0.08s;
+  }
+
+  /* Wide or edge-to-edge buttons would look like they jump */
+  :is(.search-item, .route-chip):active {
+    scale: 0.98;
+  }
+
+  .jump-chip:active {
+    transform: none; /* already scaled above */
+  }
+
+  .sheet-handle-area:active,
+  .top-grip:active {
+    scale: 1;
+  }
+
+  .nav-tab svg {
+    transition: translate 0.3s var(--ease-out), scale 0.3s var(--ease-out);
+  }
+
+  .nav-tab.active svg {
+    translate: 0 -1px;
+    scale: 1.1;
+  }
+
+  .sv-fold span {
+    transition: transform 0.25s var(--ease-out);
+  }
+
+  /* Panels arriving on screen */
+  #chatView.active,
+  #callView.active {
+    animation: rise-in 0.28s var(--ease-out);
+  }
+
+  .map-top {
+    animation: drop-in 0.32s var(--ease-out);
+  }
+
+  .map-sheet,
+  .pin-pick-banner,
+  .voice-banner {
+    animation: rise-in 0.32s var(--ease-out);
+  }
+
+  .sv-card {
+    transform-origin: left bottom;
+    animation: pop-in 0.28s var(--ease-out);
+  }
+
+  /* Things that float above everything fade out as well as in */
+  .toast,
+  .media-modal,
+  .search-results,
+  .prefs-prompt,
+  .maintenance-overlay {
+    transition: opacity 0.2s ease, translate 0.28s var(--ease-out), display 0.2s allow-discrete;
+  }
+
+  .media-modal-card {
+    transition: scale 0.28s var(--ease-out), translate 0.28s var(--ease-out);
+  }
+
+  :is(.toast, .media-modal, .search-results, .prefs-prompt, .maintenance-overlay).hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  :is(.toast, .search-results).hidden {
+    translate: 0 -8px;
+  }
+
+  .prefs-prompt.hidden {
+    translate: 0 16px;
+  }
+
+  .media-modal.hidden .media-modal-card {
+    scale: 0.96;
+    translate: 0 10px;
+  }
+
+  @starting-style {
+    .toast,
+    .media-modal,
+    .search-results,
+    .prefs-prompt,
+    .maintenance-overlay {
+      opacity: 0;
+    }
+
+    .toast,
+    .search-results {
+      translate: 0 -8px;
+    }
+
+    .prefs-prompt {
+      translate: 0 16px;
+    }
+
+    .media-modal-card {
+      scale: 0.96;
+      translate: 0 10px;
+    }
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    translate: 0 -14px;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}

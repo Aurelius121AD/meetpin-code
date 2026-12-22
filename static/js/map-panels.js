@@ -156,8 +156,19 @@ export function createMapPanels() {
     openDirection: 1,
     onChange: (open) => {
       byId("mapTopToggleText").textContent = open ? "Hide ▴" : "Search & map options ▾";
+      if (open) setTimeout(() => panelsCollide() && sheet.setOpen(false), FOLD_MS + 40);
     },
   });
+
+  /** On small screens the two stacks can meet in the middle once routes and people fill the panel. */
+  const panelsCollide = () => {
+    const a = byId("mapTop").getBoundingClientRect();
+    const b = byId("mapBottom").getBoundingClientRect();
+    return a.height > 0 && a.bottom > b.top && a.left < b.right && b.left < a.right;
+  };
+  new ResizeObserver(() => {
+    if (top.isOpen() && sheet.isOpen() && !isFull() && panelsCollide()) top.setOpen(false);
+  }).observe(byId("mapBottom"));
 
   const isFull = () => roomApp.classList.contains("full-map");
 

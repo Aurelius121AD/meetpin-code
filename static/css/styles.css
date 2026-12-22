@@ -458,7 +458,7 @@ input {
 }
 
 #roomApp.full-map .map-bottom {
-  bottom: calc(44px + var(--safe-bottom)); /* clear of the map credit */
+  bottom: calc(62px + var(--safe-bottom)); /* clear of the map credit, even on two lines */
   left: auto;
   right: calc(12px + var(--safe-right));
   width: auto;
@@ -904,6 +904,49 @@ input {
   font-size: 15px;
   font-weight: 800;
   color: var(--text-primary);
+}
+
+/* My ways to the meeting spot */
+.route-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.route-row::-webkit-scrollbar {
+  display: none;
+}
+
+.route-chip {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  border: 1.5px solid var(--sky-200);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.route-chip strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.route-chip[aria-pressed="true"] {
+  border-color: var(--sky-600);
+  background: var(--sky-50);
+  color: var(--sky-700);
 }
 
 .share-loc-bar {
