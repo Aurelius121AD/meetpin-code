@@ -1,105 +1,27 @@
 /**
- * Map panels: folding and swiping the controls that float over the map, so the
- * map stays visible. Knows nothing about rooms, places or GPS.
+ * What floats over the map: the small panel, the page with every button, the
+ * place card and full screen. Knows nothing about rooms, places or GPS.
  */
-const FOLD_MS = 260; // keep in step with .foldable in styles.css
+import { hideSheet } from "./sheets.js?v=1";
+
 const TAP_SLOP_PX = 6;
 const SWIPE_PX = 24;
 const DISMISS_PX = 60;
+const byId = (id) => document.getElementById(id);
 
-/** Phones, where two open panels would cover the map. */
-const smallScreen = window.matchMedia("(max-width: 699px), (max-height: 500px)");
-
-/**
- * Lets `handle` fold `body` away by tap, keyboard or a swipe that follows the finger.
- * openDirection: 1 if dragging down opens it (top panel), -1 if dragging up does.
- */
-function makeFoldable({ panel, body, handle, openDirection, onChange }) {
-  let open = true;
-  let settleTimer = null;
-  let drag = null;
-  let suppressClick = false;
-
-  const setOpen = (next) => {
-    const from = body.getBoundingClientRect().height;
-    open = next;
-    panel.classList.toggle("folded", !open);
-    body.inert = !open;
-    handle.setAttribute("aria-expanded", String(open));
-
-    // Heights cannot animate to "auto", so go to a pixel height and release it after
-    clearTimeout(settleTimer);
-    body.style.transition = "none";
-    body.style.overflow = "hidden";
-    body.style.height = `${from}px`;
-    void body.offsetHeight;
-    body.style.transition = "";
-    body.style.height = open ? `${body.scrollHeight}px` : "0px";
-    settleTimer = setTimeout(() => {
-      if (!open) return;
-      body.style.height = "";
-      body.style.overflow = "";
-    }, FOLD_MS + 20);
-    onChange?.(open);
-  };
-
-  handle.addEventListener("click", () => {
-    if (suppressClick) {
-      suppressClick = false;
-      return;
-    }
-    setOpen(!open);
-  });
-
-  handle.addEventListener("pointerdown", (e) => {
-    suppressClick = false;
-    drag = { id: e.pointerId, y: e.clientY, height: body.getBoundingClientRect().height, moved: false };
-    handle.setPointerCapture(e.pointerId);
-  });
-
-  handle.addEventListener("pointermove", (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dy = e.clientY - drag.y;
-    if (!drag.moved) {
-      if (Math.abs(dy) < TAP_SLOP_PX) return;
-      drag.moved = true;
-      clearTimeout(settleTimer);
-      body.style.transition = "none";
-      body.style.overflow = "hidden";
-    }
-    const height = drag.height + dy * openDirection;
-    body.style.height = `${Math.min(body.scrollHeight, Math.max(0, height))}px`;
-  });
-
-  const endDrag = (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const { moved, y } = drag;
-    drag = null;
-    if (!moved) return;
-    suppressClick = e.type === "pointerup";
-    const travel = (e.clientY - y) * openDirection;
-    const swiped = e.type === "pointerup" && Math.abs(travel) > SWIPE_PX;
-    setOpen(swiped ? travel > 0 : open);
-  };
-  handle.addEventListener("pointerup", endDrag);
-  handle.addEventListener("pointercancel", endDrag);
-
-  return { setOpen, isOpen: () => open };
-}
+/** Screens where the buttons stay open at the side. Keep in step with layout.css. */
+const wide = window.matchMedia("(min-width: 900px) and (min-height: 501px)");
 
 /** Swipe left on a touch screen to throw the card away. */
 function makeDismissible(card, onDismiss) {
   let start = null;
   let dragging = false;
-
   const reset = () => {
     start = null;
     dragging = false;
-    card.classList.remove("dragging");
     card.style.transform = "";
     card.style.opacity = "";
   };
-
   card.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "mouse") start = { x: e.clientX, y: e.clientY };
   });
@@ -109,7 +31,6 @@ function makeDismissible(card, onDismiss) {
     if (!dragging) {
       if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - start.y)) return;
       dragging = true;
-      card.classList.add("dragging");
       card.setPointerCapture(e.pointerId);
     }
     const shift = Math.min(0, dx);
@@ -117,77 +38,83 @@ function makeDismissible(card, onDismiss) {
     card.style.opacity = String(Math.max(0.2, 1 + shift / 220));
   });
   card.addEventListener("pointerup", (e) => {
-    const dismissed = dragging && start && e.clientX - start.x < -DISMISS_PX;
+    const dismissed = dragging && e.clientX - start.x < -DISMISS_PX;
     reset();
     if (dismissed) onDismiss();
   });
   card.addEventListener("pointercancel", reset);
 }
 
-export function createMapPanels() {
-  const byId = (id) => document.getElementById(id);
+/** Tap or swipe up: every button. Swipe down: fold the panel to one line. */
+function bindPeek(peek, head, openMore) {
+  let startY = null;
+  let swiped = false;
+  head.addEventListener("pointerdown", (e) => {
+    startY = e.clientY;
+    swiped = false;
+    head.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener("pointermove", (e) => {
+    if (startY === null) return;
+    const dy = e.clientY - startY;
+    if (Math.abs(dy) > TAP_SLOP_PX) peek.style.translate = `0 ${Math.max(-26, Math.min(40, dy / 2))}px`;
+  });
+  const end = (e) => {
+    if (startY === null) return;
+    const dy = e.clientY - startY;
+    startY = null;
+    peek.style.translate = "";
+    swiped = e.type === "pointerup" && Math.abs(dy) > SWIPE_PX;
+    if (!swiped) return;
+    if (dy > 0) peek.classList.add("folded");
+    else if (peek.classList.contains("folded")) peek.classList.remove("folded");
+    else openMore();
+  };
+  head.addEventListener("pointerup", end);
+  head.addEventListener("pointercancel", end);
+  head.addEventListener("click", () => {
+    if (!swiped) openMore();
+    swiped = false;
+  });
+}
+
+/** onCardChange(): the place card was shown or hidden. */
+export function createMapPanels({ onCardChange }) {
   const roomApp = byId("roomApp");
-  const card = byId("streetViewCard");
-  const cardFoldBtn = byId("svFoldBtn");
-  const fullMapBtn = byId("fullMapBtn");
+  const roomMain = byId("roomMain");
+  const more = byId("morePage");
+  const card = byId("placeCard");
+  const peek = byId("peek");
 
-  const setCardFolded = (folded) => {
-    card.classList.toggle("folded", folded);
-    cardFoldBtn.setAttribute("aria-expanded", String(!folded));
-    cardFoldBtn.setAttribute("aria-label", folded ? "Show preview picture" : "Hide preview picture");
-    if (!folded && smallScreen.matches && sheet.isOpen()) sheet.setOpen(false);
+  const openMore = () => {
+    if (wide.matches) return;
+    hideSheet();
+    more.classList.add("open");
+    more.scrollTop = 0;
+    roomMain.inert = true;
+    byId("peekHead").setAttribute("aria-expanded", "true");
+    more.focus({ preventScroll: true });
   };
-
-  const sheet = makeFoldable({
-    panel: byId("mapSheet"),
-    body: byId("mapSheetBody"),
-    handle: byId("mapSheetHandle"),
-    openDirection: -1,
-    onChange: (open) => {
-      byId("mapSheetToggleText").textContent = open ? "Hide ▾" : "Show ▴";
-      if (open && smallScreen.matches) setCardFolded(true);
-    },
-  });
-
-  const top = makeFoldable({
-    panel: byId("mapTop"),
-    body: byId("mapTopBody"),
-    handle: byId("mapTopHandle"),
-    openDirection: 1,
-    onChange: (open) => {
-      byId("mapTopToggleText").textContent = open ? "Hide ▴" : "Search & map options ▾";
-      if (open) setTimeout(() => panelsCollide() && sheet.setOpen(false), FOLD_MS + 40);
-    },
-  });
-
-  /** On small screens the two stacks can meet in the middle once routes and people fill the panel. */
-  const panelsCollide = () => {
-    const a = byId("mapTop").getBoundingClientRect();
-    const b = byId("mapBottom").getBoundingClientRect();
-    return a.height > 0 && a.bottom > b.top && a.left < b.right && b.left < a.right;
+  const closeMore = () => {
+    if (!more.classList.contains("open")) return;
+    more.classList.remove("open");
+    roomMain.inert = false;
+    byId("peekHead").setAttribute("aria-expanded", "false");
   };
-  new ResizeObserver(() => {
-    if (top.isOpen() && sheet.isOpen() && !isFull() && panelsCollide()) top.setOpen(false);
-  }).observe(byId("mapBottom"));
 
   const isFull = () => roomApp.classList.contains("full-map");
-
   /** Hides every control but the way back, and the browser's own bars where it lets us. */
   const setFullMap = (full) => {
     if (isFull() === full) return;
-    roomApp.classList.toggle("full-map", full);
-    fullMapBtn.setAttribute("aria-pressed", String(full));
-    const label = full ? "Exit full screen" : "Full screen map";
-    fullMapBtn.setAttribute("aria-label", label);
-    fullMapBtn.title = label;
     if (full) {
+      closeMore();
+      hideSheet();
       hideCard();
-      enterBrowserFullscreen();
-    } else if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
     }
+    roomApp.classList.toggle("full-map", full);
+    if (full) enterBrowserFullscreen();
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   };
-
   // iPhones have no full screen for web pages: there only MeetPin's own controls hide
   const enterBrowserFullscreen = async () => {
     try {
@@ -198,33 +125,52 @@ export function createMapPanels() {
     }
   };
 
-  const hideCard = () => card.classList.add("hidden");
+  const hideCard = () => {
+    card.classList.add("hidden");
+    onCardChange();
+  };
 
-  cardFoldBtn.addEventListener("click", () => setCardFolded(!card.classList.contains("folded")));
-  fullMapBtn.addEventListener("click", () => setFullMap(!isFull()));
+  /** Phones search on the map, wide screens in the side column. */
+  const placeSearch = () => {
+    byId(wide.matches ? "searchSlotSide" : "searchSlotMap").append(byId("searchWrap"));
+    if (wide.matches) closeMore();
+  };
+  wide.addEventListener("change", placeSearch);
+  placeSearch();
+
+  bindPeek(peek, byId("peekHead"), openMore);
+  makeDismissible(card, hideCard);
+  byId("placeCloseBtn").addEventListener("click", hideCard);
+  byId("closeMoreBtn").addEventListener("click", closeMore);
+  byId("exitFullBtn").addEventListener("click", () => setFullMap(false));
+  document.querySelectorAll("[data-more]").forEach((b) => b.addEventListener("click", openMore));
   // Leaving the browser's full screen (Android back, Esc) brings the controls back too
   document.addEventListener("fullscreenchange", () => {
     if (!document.fullscreenElement) setFullMap(false);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") setFullMap(false);
+    if (e.key !== "Escape") return;
+    closeMore();
+    setFullMap(false);
   });
-  makeDismissible(card, hideCard);
 
   return {
+    closeMore,
+    setFullMap,
+    isFull,
     showCard() {
       if (isFull()) return; // a stray tap must not cover the clean map
       card.classList.remove("hidden");
-      setCardFolded(false);
+      onCardChange();
     },
     hideCard,
-    foldCard: () => setCardFolded(true),
     /** Back to everything visible, for the next room. */
     reset() {
       setFullMap(false);
+      closeMore();
+      hideSheet();
       hideCard();
-      top.setOpen(true);
-      sheet.setOpen(true);
+      peek.classList.remove("folded");
     },
   };
 }

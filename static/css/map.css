@@ -1,0 +1,456 @@
+/* The map, what floats over it, and its markers */
+.map-canvas {
+  position: absolute;
+  inset: 0;
+  background: var(--backdrop);
+}
+
+.map-top {
+  position: absolute;
+  top: calc(var(--safe-top) + 14px);
+  left: calc(var(--safe-left) + 14px);
+  right: calc(var(--safe-right) + 14px);
+  z-index: 20;
+}
+
+.search {
+  position: relative;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 8px 0 16px;
+  border-radius: 27px;
+  background: var(--field);
+  box-shadow: var(--shadow);
+}
+
+.search-box > .icon {
+  color: var(--muted);
+}
+
+.search-box:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  border: 0;
+  outline: 0;
+  background: none;
+  appearance: none;
+  user-select: text;
+}
+
+.search-box input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-clear {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  color: var(--muted);
+}
+
+.people-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 20px;
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.search-results {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  max-height: min(46dvh, 380px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--page);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.24);
+}
+
+.search-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1px 12px;
+  width: 100%;
+  min-height: 54px;
+  align-content: center;
+  padding: 8px 12px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.search-item strong {
+  font-weight: 700;
+}
+
+.search-item span {
+  color: var(--accent);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.search-item small {
+  grid-column: 1 / -1;
+}
+
+/* Below the map: tools, credit, then the panel. Only the parts themselves catch taps. */
+.map-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.map-bottom > *,
+.map-row > * {
+  pointer-events: auto;
+}
+
+.map-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 calc(var(--safe-right) + 14px) 8px calc(var(--safe-left) + 14px);
+  pointer-events: none !important;
+}
+
+.map-tools {
+  display: grid;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.exit-full {
+  position: relative;
+  display: none;
+}
+
+.map-credit {
+  align-self: flex-start;
+  max-width: calc(100% - 20px);
+  margin: 0 0 5px calc(var(--safe-left) + 10px);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--page);
+  background: color-mix(in srgb, var(--page) 76%, transparent);
+  color: var(--ink);
+  font-size: 0.65rem;
+  line-height: 1.5;
+}
+
+.map-credit a {
+  text-decoration: none;
+}
+
+.place-card {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: min(100%, 330px);
+  min-width: 0;
+  padding: 9px;
+  border-radius: 18px;
+  background: var(--page);
+  box-shadow: var(--shadow);
+  touch-action: pan-y;
+}
+
+.place-card img {
+  width: 66px;
+  height: 66px;
+  border-radius: 12px;
+  background: var(--soft);
+  object-fit: cover;
+}
+
+.place-info > strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
+.place-links > * {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  color: var(--accent);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.place-close {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 34px;
+  height: 34px;
+  color: var(--muted);
+}
+
+.place-close .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* The small panel */
+.peek,
+.pin-banner {
+  padding: 0 20px 14px;
+  border-radius: 26px 26px 0 0;
+  background: var(--page);
+  box-shadow: var(--shadow-up);
+}
+
+.peek-head {
+  display: block;
+  width: 100%;
+  padding: 10px 0 8px;
+  text-align: left;
+  touch-action: none;
+}
+
+.grab {
+  display: block;
+  width: 42px;
+  height: 5px;
+  margin: 0 auto 10px;
+  border-radius: 3px;
+  background: var(--switch-off);
+  opacity: 0.65;
+}
+
+.peek-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.peek-text {
+  min-width: 0;
+}
+
+.peek-text strong {
+  display: block;
+  overflow: hidden;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peek-text .muted {
+  display: block;
+  font-size: 1rem;
+}
+
+[data-text="eta"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.peek-pin {
+  width: 100%;
+  margin: 4px 0 8px;
+}
+
+.room-app:not(.no-spot) .peek-pin,
+.peek.folded .share-row,
+.peek.folded .peek-pin {
+  display: none;
+}
+
+.peek.folded {
+  padding-bottom: 4px;
+}
+
+.pin-banner {
+  display: grid;
+  gap: 12px;
+  padding-top: 18px;
+}
+
+.pin-banner .btn-pair {
+  grid-template-columns: 1fr auto;
+}
+
+.pin-banner .btn {
+  padding: 0 16px;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+/* Choosing the exact spot */
+.crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 14;
+  translate: -50% -100%;
+  pointer-events: none;
+}
+
+.crosshair .pin-logo {
+  display: block;
+  width: 46px;
+  height: 54px;
+  stroke: #ffffff;
+  stroke-width: 1.4;
+  filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.35));
+}
+
+.crosshair span {
+  position: absolute;
+  top: calc(100% - 3px);
+  left: 50%;
+  width: 14px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  translate: -50% 0;
+}
+
+/* Markers. The map library positions them itself, so they must not set position. */
+.friend-avatar {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32);
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.friend-label,
+.spot-label {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  max-width: 150px;
+  overflow: hidden;
+  padding: 2px 9px;
+  border-radius: 11px;
+  background: var(--page);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.26);
+  color: var(--ink);
+  font: 700 0.8rem/1.45 var(--font);
+  text-overflow: ellipsis;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.spot-marker .pin-logo {
+  display: block;
+  width: 42px;
+  height: 50px;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+}
+
+.spot-label {
+  top: auto;
+  bottom: calc(100% + 3px);
+}
+
+.my-dot {
+  width: 20px;
+  height: 20px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #1d63e0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.is-sharing .my-dot {
+  display: none;
+}
+
+/* Full screen: only the map, its credit and the way back */
+.full-map :is(.map-top, .peek, .bottom-nav, .place-card, .more-page, .maplibregl-ctrl-bottom-right),
+.full-map .map-tools > :not(.exit-full) {
+  display: none !important;
+}
+
+.full-map .exit-full {
+  display: grid;
+}
+
+.full-map .map-row {
+  padding-bottom: calc(var(--safe-bottom) + 14px);
+}
+
+.full-map .map-credit {
+  margin-bottom: calc(var(--safe-bottom) + 5px);
+}
+
+/* Still sharing while the panel is hidden */
+.full-map.is-sharing .exit-full::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--page);
+  border-radius: 50%;
+  background: #12a150;
+}
+
+/* Fingers can zoom; the buttons are for a mouse */
+.maplibregl-ctrl-bottom-right {
+  display: none;
+}
+
+.maplibregl-ctrl-group {
+  overflow: hidden;
+  border-radius: 14px !important;
+  background: var(--field) !important;
+  box-shadow: var(--shadow) !important;
+}
+
+.maplibregl-ctrl-group button {
+  width: 42px !important;
+  height: 42px !important;
+  border-color: var(--line) !important;
+}
+
+[data-theme="dark"] .maplibregl-ctrl-icon {
+  filter: invert(1);
+}

@@ -1,0 +1,270 @@
+/* The page with every button, and the panels that slide up over the map */
+.more-page {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: calc(var(--safe-top) + 20px) calc(var(--safe-right) + 20px) calc(var(--safe-bottom) + 16px)
+    calc(var(--safe-left) + 20px);
+  background: var(--page);
+}
+
+.more-page.open {
+  display: flex;
+}
+
+.more-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.room-code {
+  display: block;
+  min-height: 30px;
+  font-size: 1.3rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.share-row.boxed {
+  min-height: 54px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: clamp(70px, 10.6dvh, 92px);
+  padding: 6px 4px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: var(--soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+
+.tile .icon {
+  width: 25px;
+  height: 25px;
+}
+
+.tile small {
+  margin-top: -4px;
+  font-size: 0.76rem;
+}
+
+.tile small:empty {
+  display: none;
+}
+
+.tile.main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.tile.main small {
+  color: inherit;
+}
+
+.tile[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tile .badge {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+}
+
+.more-foot {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 9px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.more-place {
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.more-place strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 1.3rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more-place > span {
+  font-size: 0.96rem;
+}
+
+/* Panels */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: var(--shade);
+}
+
+.sheet[data-clear] {
+  background: none;
+  pointer-events: none;
+}
+
+.sheet-box {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: 0 calc(var(--safe-right) + 20px) calc(var(--safe-bottom) + 22px) calc(var(--safe-left) + 20px);
+  border-radius: 26px 26px 0 0;
+  background: var(--page);
+  box-shadow: var(--shadow-up);
+  pointer-events: auto;
+}
+
+.sheet[data-clear] .sheet-box {
+  max-height: 56dvh;
+}
+
+.sheet[data-locked] .sheet-box {
+  padding-top: 26px;
+}
+
+.sheet-grip {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -20px -14px;
+  padding: 11px 0 9px;
+  background: var(--page);
+  cursor: grab;
+  touch-action: none;
+}
+
+.sheet-grip .grab {
+  margin-bottom: 0;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#leaveSoonTime {
+  font-variant-numeric: tabular-nums;
+}
+
+.route-row {
+  display: grid;
+  gap: 9px;
+}
+
+.route-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 16px;
+  border: 2px solid var(--line);
+  border-radius: var(--r);
+  text-align: left;
+}
+
+.route-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+.route-chip span {
+  font-weight: 600;
+}
+
+.people-list {
+  display: grid;
+}
+
+.person {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 64px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.person:first-child {
+  border-top: 0;
+}
+
+.person:disabled {
+  opacity: 1;
+}
+
+.person strong {
+  display: block;
+  overflow: hidden;
+  font-size: 1.05rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person > b {
+  font-size: 1.12rem;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.avatar.spot {
+  background: var(--soft);
+}
+
+.avatar.spot .pin-logo {
+  width: 22px;
+  height: 26px;
+}

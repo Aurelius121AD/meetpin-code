@@ -1,0 +1,370 @@
+/* How the room fits each screen: phone, phone on its side, tablet, PC */
+.room-app {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+}
+
+.room-main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tab-view {
+  position: relative;
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--page);
+}
+
+.tab-view.active {
+  display: flex;
+}
+
+#mapView {
+  overflow: hidden;
+}
+
+.bottom-nav {
+  position: relative;
+  z-index: 16;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  flex: none;
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  border-top: 1px solid var(--line);
+  background: var(--page);
+}
+
+.nav-tab {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-height: 66px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.nav-tab.active {
+  color: var(--accent);
+}
+
+.nav-tab .badge {
+  position: absolute;
+  top: calc(50% - 28px);
+  left: calc(50% + 6px);
+}
+
+.wide-only,
+.pc-only {
+  display: none !important;
+}
+
+/* Tablets held upright: the panel becomes a card */
+@media (min-width: 600px) and (min-height: 501px) and (max-width: 899px) {
+  .map-top {
+    right: auto;
+    width: 440px;
+  }
+
+  .peek,
+  .pin-banner {
+    width: 440px;
+    margin: 0 0 14px 14px;
+    border-radius: 26px;
+    box-shadow: var(--shadow);
+  }
+
+  .more-page {
+    align-items: center;
+  }
+
+  .more-page > * {
+    width: min(100%, 560px);
+  }
+
+  .more-foot {
+    margin-top: 6px;
+  }
+
+  .messages,
+  .pings,
+  .composer {
+    padding-inline: max(16px, calc(50% - 350px));
+  }
+}
+
+/* Phones on their side: tabs at the right, panel at the left */
+@media (max-height: 500px) and (orientation: landscape) {
+  .room-main {
+    flex-direction: row;
+  }
+
+  .bottom-nav {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(3, 1fr);
+    width: calc(72px + var(--safe-right));
+    padding-left: 0;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .map-top {
+    top: calc(var(--safe-top) + 10px);
+    right: auto;
+    width: min(330px, 56%);
+  }
+
+  .peek,
+  .pin-banner {
+    width: min(330px, 56%);
+    margin: 0 0 calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 14px);
+    padding: 0 16px 8px;
+    border-radius: 22px;
+    box-shadow: var(--shadow);
+  }
+
+  .pin-banner {
+    gap: 8px;
+    padding-top: 12px;
+  }
+
+  .peek-text strong {
+    font-size: 1.12rem;
+  }
+
+  .map-bottom {
+    top: 0;
+    justify-content: flex-end;
+  }
+
+  .map-row {
+    position: absolute;
+    right: 0;
+    bottom: 6px;
+    left: min(330px, 56%);
+  }
+
+  .place-card {
+    width: min(100%, 300px);
+  }
+
+  .map-credit {
+    max-width: min(330px, 56%);
+    margin-bottom: 3px;
+  }
+
+  .crosshair {
+    left: 72%;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .tile {
+    min-height: 66px;
+  }
+
+  .more-page {
+    padding-top: calc(var(--safe-top) + 10px);
+    padding-bottom: calc(var(--safe-bottom) + 10px);
+  }
+
+  .sheet-box,
+  .sheet[data-clear] .sheet-box {
+    width: min(400px, 70%);
+    max-height: 100dvh;
+    margin-left: var(--safe-left);
+    border-radius: 0 26px 0 0;
+  }
+
+  .view-head {
+    padding-top: calc(var(--safe-top) + 8px);
+    padding-bottom: 6px;
+  }
+
+  .composer {
+    padding-bottom: calc(var(--safe-bottom) + 8px);
+  }
+
+  .call-stage {
+    justify-content: flex-start;
+  }
+
+  .call-avatars {
+    margin-bottom: 4px;
+  }
+
+  .call-controls {
+    margin-top: 8px;
+  }
+}
+
+/* Wide screens: the buttons stay open at the side */
+@media (min-width: 900px) and (min-height: 501px) {
+  .room-app {
+    display: grid;
+    grid-template-columns: 370px minmax(0, 1fr);
+  }
+
+  .room-main {
+    min-width: 0;
+  }
+
+  .more-page {
+    position: static;
+    display: flex;
+    gap: 12px;
+    padding: 20px;
+    border-right: 1px solid var(--line);
+  }
+
+  .tile {
+    min-height: clamp(62px, 9.4dvh, 84px);
+  }
+
+  .more-foot {
+    margin-top: 0;
+  }
+
+  .wide-only {
+    display: block !important;
+  }
+
+  .more-place.wide-only {
+    display: flex !important;
+  }
+
+  .phone-only,
+  .map-top,
+  .peek,
+  .people-btn,
+  .map-tools > :not(.exit-full) {
+    display: none !important;
+  }
+
+  .search {
+    z-index: 6;
+  }
+
+  .search-box {
+    min-height: 50px;
+    border: 1.5px solid var(--line);
+    border-radius: var(--r);
+    box-shadow: none;
+  }
+
+  .map-row {
+    padding-bottom: 12px;
+  }
+
+  .pin-banner {
+    align-self: center;
+    width: 440px;
+    margin-bottom: 20px;
+    border-radius: 24px;
+    padding: 18px;
+    box-shadow: var(--shadow);
+  }
+
+  .maplibregl-ctrl-bottom-right {
+    display: block;
+  }
+
+  .sheet {
+    padding-left: 370px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sheet[data-clear] {
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding-bottom: 32px;
+  }
+
+  .sheet-box,
+  .sheet[data-clear] .sheet-box {
+    width: 410px;
+    border-radius: 24px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
+  }
+
+  .sheet[data-clear] .sheet-box {
+    max-height: 72dvh;
+    margin-left: 18px;
+  }
+
+  .full-map {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Laptops and PC: chat stays open too */
+@media (min-width: 1180px) and (min-height: 501px) {
+  .room-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 350px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  #mapView,
+  #chatView {
+    display: flex;
+  }
+
+  #chatView {
+    border-left: 1px solid var(--line);
+  }
+
+  #callView,
+  .bottom-nav {
+    display: none !important;
+  }
+
+  .pc-only {
+    display: flex !important;
+  }
+
+  .pc-only.hidden {
+    display: none !important;
+  }
+
+  .pings button {
+    padding: 0 11px;
+  }
+
+  .full-map .room-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .full-map #chatView {
+    display: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.btn.soft, .tile:not(.main), .round-btn, .people-btn):hover {
+    background: var(--soft-press);
+  }
+
+  :is(.search-item, .person:enabled, .route-chip, .pings button):hover {
+    background: var(--soft);
+  }
+
+  :is(.btn:not(.soft), .tile.main):hover {
+    filter: brightness(1.08);
+  }
+
+  .round-btn.send:hover {
+    background: var(--accent);
+    filter: brightness(1.08);
+  }
+}

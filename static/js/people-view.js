@@ -1,0 +1,150 @@
+/** The people in the room and the meeting spot: markers on the map and the People panel. */
+import { fitPoints, flyTo, getMap } from "./map-view.js?v=1";
+import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=1";
+import { forgetRoute, travelOf } from "./routes-view.js?v=1";
+import { hideSheet } from "./sheets.js?v=1";
+
+const markers = new Map();
+const rows = new Map();
+let spotMarker = null;
+
+const isMe = (m) => m.id === state.myPeerId;
+const nameOf = (m) => (isMe(m) ? "You" : m.name);
+export const initials = (name) => name.slice(0, 2).toUpperCase();
+
+export function peopleLabel(count) {
+  return `${count} ${count === 1 ? "person" : "people"}`;
+}
+
+export function renderSpot() {
+  const spot = state.meetingSpot;
+  $("roomApp").classList.toggle("no-spot", !spot);
+  setText("spot", spot ? spot.label : "No meeting spot yet");
+  setText("pinAction", spot ? "Move pin" : "Set pin");
+  if (!spot) {
+    spotMarker?.remove();
+    spotMarker = null;
+    return;
+  }
+  if (!spotMarker) {
+    const wrap = document.createElement("div");
+    wrap.className = "spot-marker";
+    wrap.innerHTML = `${PIN_SVG}<span class="spot-label"></span>`;
+    spotMarker = new maplibregl.Marker({ element: wrap, anchor: "bottom" });
+    spotMarker.setLngLat([spot.lng, spot.lat]).addTo(getMap());
+  }
+  spotMarker.setLngLat([spot.lng, spot.lat]);
+  spotMarker.getElement().querySelector(".spot-label").textContent = spot.label;
+}
+
+export function renderPeople() {
+  const list = Object.values(state.members);
+  const count = Math.max(1, list.length);
+  setText("people", peopleLabel(count));
+  setText("peopleCount", String(count));
+  $("peopleBtn").setAttribute("aria-label", `People in this room: ${count}`);
+  renderMarkers(list);
+  renderRows(list);
+}
+
+function renderMarkers(list) {
+  const shown = new Set();
+  for (const m of list) {
+    if (!hasPosition(m)) continue;
+    shown.add(m.id);
+    let marker = markers.get(m.id);
+    if (!marker) {
+      const wrap = document.createElement("div");
+      wrap.className = "friend-marker";
+      const avatar = document.createElement("div");
+      avatar.className = "friend-avatar";
+      avatar.style.background = m.color;
+      avatar.textContent = initials(m.name);
+      const label = document.createElement("span");
+      label.className = "friend-label";
+      wrap.append(avatar, label);
+      marker = new maplibregl.Marker({ element: wrap }).setLngLat([m.lng, m.lat]).addTo(getMap());
+      markers.set(m.id, marker);
+    }
+    marker.setLngLat([m.lng, m.lat]);
+    const trip = travelOf(m);
+    const when = trip ? (trip.here ? ", here" : `, ${trip.time}`) : "";
+    marker.getElement().lastChild.textContent = nameOf(m) + when;
+  }
+  for (const [id, marker] of markers) {
+    if (shown.has(id)) continue;
+    marker.remove();
+    markers.delete(id);
+    forgetRoute(id);
+  }
+}
+
+/** Rows stay in place while times change, so a tap is never lost. */
+function renderRows(list) {
+  const people = [...list].sort((a, b) => isMe(b) - isMe(a) || a.name.localeCompare(b.name));
+  const wanted = people.map((m) => {
+    const trip = travelOf(m);
+    const note = !hasPosition(m) ? "Not sharing location" : trip?.here ? "At the meeting spot" : trip ? `${trip.distance} to go` : "Sharing location";
+    return {
+      id: m.id,
+      title: nameOf(m),
+      note: m.inCall ? `${note}, in call` : note,
+      time: trip?.time || "",
+      at: hasPosition(m) ? m : null,
+      paint: (avatar) => {
+        avatar.style.background = m.color;
+        avatar.textContent = initials(m.name);
+      },
+    };
+  });
+  if (state.meetingSpot) {
+    const paint = (avatar) => {
+      avatar.classList.add("spot");
+      avatar.innerHTML = PIN_SVG;
+    };
+    wanted.unshift({ id: "spot", title: state.meetingSpot.label, note: "Meeting spot", time: "", at: state.meetingSpot, paint });
+  }
+
+  for (const [id, row] of rows) {
+    if (wanted.some((w) => w.id === id)) continue;
+    row.remove();
+    rows.delete(id);
+  }
+  wanted.forEach((w, i) => {
+    let row = rows.get(w.id);
+    if (!row) {
+      row = document.createElement("button");
+      row.type = "button";
+      row.className = "person";
+      row.innerHTML = '<span class="avatar"></span><span><strong></strong><small></small></span><b></b>';
+      w.paint(row.firstChild);
+      row.addEventListener("click", () => {
+        hideSheet("peopleSheet");
+        if (row.at) flyTo(row.at.lng, row.at.lat);
+      });
+      rows.set(w.id, row);
+    }
+    row.at = w.at;
+    row.disabled = !w.at;
+    row.querySelector("strong").textContent = w.title;
+    row.querySelector("small").textContent = w.note;
+    row.lastChild.textContent = w.time;
+    if ($("peopleList").children[i] !== row) $("peopleList").insertBefore(row, $("peopleList").children[i] || null);
+  });
+}
+
+export function showEveryone() {
+  const points = Object.values(state.members).filter(hasPosition).map((m) => [m.lng, m.lat]);
+  if (state.meetingSpot) points.push([state.meetingSpot.lng, state.meetingSpot.lat]);
+  fitPoints(points);
+  return points.length > 0;
+}
+
+export function clearPeople() {
+  markers.forEach((marker) => marker.remove());
+  markers.clear();
+  rows.forEach((row) => row.remove());
+  rows.clear();
+  spotMarker?.remove();
+  spotMarker = null;
+}

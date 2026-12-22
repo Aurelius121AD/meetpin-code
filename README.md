@@ -1,13 +1,17 @@
 # MeetPin — Temporary Meetup Rooms ($0/month)
 
 Create a temporary meetup room in 1 tap (no account needed), share the link with friends, and coordinate in real time:
-- **Live 3D Map (MapLibre GL + Google Satellite + OpenFreeMap 3D):** Everyone sees each other's live GPS and the shared **Meeting Spot** pin with live distance & ETA.
-- **Temporary Group Chat:** Real-time messaging + 1-tap quick pings (*"On my way"*, *"5 min away"*, *"I'm here!"*) + inline Meeting Spot cards.
-- **Free Peer-to-Peer Voice Call:** Browser-to-browser WebRTC audio using Firebase Realtime Database for signaling and Google's free public STUN servers ($0/month).
-- **Auto-Expiring Rooms:** Rooms close for everyone after 2h, 4h, or 12h and their data is deleted by any device still inside, or the next time one of the members' devices opens MeetPin.
+- **Live map:** Everyone who shares sees each other and the **meeting spot**, with road routes, times and distances. Street map by default, with satellite and 3D as options.
+- **Location on by default:** "Share my location" is already ticked on the start page. The browser still asks first, and anyone can turn it off.
+- **Room time:** 2, 4 or 12 hours, or a custom time from 5 minutes to 24 hours. Then the room closes for everyone and its data is deleted by any device still inside, or the next time one of the members' devices opens MeetPin.
+- **Auto leave:** Takes only you out of the room at a time you choose, with a warning one minute before.
+- **Group chat:** Messages, quick pings and live photos.
+- **Group call:** Browser-to-browser audio (WebRTC), using Firebase for signaling and Google's free public STUN servers.
+- **Light and dark mode:** Follows the phone's setting, with a button to change it.
 
 ## Stack ($0/month)
-- **Map:** MapLibre GL JS + Google satellite tiles + OpenFreeMap Liberty 3D + Turf.js
+- **Map:** MapLibre GL JS + OpenFreeMap (light and dark) + Google satellite tiles (unofficial addresses, optional view) + Turf.js
+- **Icons and font:** Lucide (ISC licence, `static/img/icons.svg`) and Figtree (Google Fonts)
 - **Realtime Sync & Signaling:** Firebase Realtime Database (Spark Plan, `/meetpin_rooms/{roomCode}`)
 - **Voice Call:** WebRTC (`RTCPeerConnection`) + Google Public STUN
 - **Hosting:** Vercel and GitHub Pages (free HTTPS required for GPS & Microphone)
@@ -19,6 +23,22 @@ Serve the folder over HTTP, then open http://localhost:8000 (it uses the live Fi
 ```
 python -m http.server 8000
 ```
+
+## Code
+| Files in `static/js/` | Job |
+|---|---|
+| `app.js` | Entering and leaving rooms, and connecting the parts below |
+| `start-page.js`, `time-picker.js`, `device-memory.js` | Start page, room time, what this device remembers |
+| `map-view.js`, `map-styles.js`, `map-panels.js`, `sheets.js` | The map, its look, and the panels over it |
+| `people-view.js`, `routes-view.js`, `routing.js`, `route-sources.js`, `place-search.js` | Markers, routes and place search |
+| `location.js`, `location-share.js` | GPS, sharing, and help when it is blocked |
+| `chat-view.js`, `camera.js`, `voice-call.js` | Chat, photos and calls |
+| `auto-leave.js`, `theme.js`, `theme-init.js` | Auto leave, light and dark mode |
+| `room-service.js`, `room-state.js`, `sanitize.js`, `config.js` | Database, shared state, input checks, settings |
+
+`static/css/`: `base` (colours, buttons), `start`, `map`, `panels`, `chat`, `layout` (screen sizes), `motion`. Raise the `?v=` number wherever a changed file is loaded.
+
+Run the checks with `node tests/<name>.mjs`.
 
 ## Security
 - Data from other members is validated and escaped in `static/js/sanitize.js` before it is shown.
@@ -32,6 +52,8 @@ Publish the rules, then check them:
 npx firebase-tools deploy --only database
 python tests/rules_check.py
 ```
+
+The rules must allow the longest room time (24 hours) before a version that offers it goes live.
 
 ## Maintenance Mode
 Only the project owner can switch it. Use `true` before an update and `false` after:

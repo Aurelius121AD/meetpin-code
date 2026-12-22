@@ -21,7 +21,7 @@
             ".validate": "newData.isNumber()"
           },
           "expiresAt": {
-            ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 43500000"
+            ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 86700000"
           },
           "createdBy": {
             ".validate": "newData.isString() && newData.val().length <= 20"
