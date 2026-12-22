@@ -2,7 +2,7 @@
  * What floats over the map: the small panel, the page with every button, the
  * place card and full screen. Knows nothing about rooms, places or GPS.
  */
-import { hideSheet } from "./sheets.js?v=1";
+import { hideSheet } from "./sheets.js?v=20";
 
 const TAP_SLOP_PX = 6;
 const SWIPE_PX = 24;

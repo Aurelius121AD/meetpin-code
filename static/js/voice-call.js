@@ -1,5 +1,5 @@
-import { MEETPIN_CONFIG } from "./config.js?v=5";
-import { clearSignals, sendSignal, subscribeSignals, updateMember } from "./room-service.js?v=10";
+import { MEETPIN_CONFIG } from "./config.js?v=20";
+import { clearSignals, sendSignal, subscribeSignals, updateMember } from "./room-service.js?v=20";
 
 const MAX_ATTEMPTS_PER_PEER = 3;
 const RETRY_DELAY_MS = 2000;

@@ -1,13 +1,13 @@
 /** Joins the parts of MeetPin together: entering and leaving rooms, the map tools, calls and auto leave. */
-import { createAutoLeave } from "./auto-leave.js?v=1";
-import { bindChat, chatOpened, renderMessages, resetChat, say } from "./chat-view.js?v=1";
-import { forgetEverything, forgetRoom, remember, rememberRoom, rememberedRooms } from "./device-memory.js?v=1";
-import { isLocationAlreadyAllowed } from "./location.js?v=1";
-import { bindSharing, endSharing, findMe, startSharing } from "./location-share.js?v=1";
-import { createMapPanels } from "./map-panels.js?v=4";
-import { flyTo, getMap, initMap, putUnderCrosshair, setMapKind, setTilt, spotUnderCrosshair } from "./map-view.js?v=1";
-import { clearPeople, initials, peopleLabel, renderPeople, renderSpot, showEveryone } from "./people-view.js?v=1";
-import { bindSearch, closeSearch, resetSearch } from "./place-search.js?v=1";
+import { createAutoLeave } from "./auto-leave.js?v=20";
+import { bindChat, chatOpened, renderMessages, resetChat, say } from "./chat-view.js?v=20";
+import { forgetEverything, forgetRoom, remember, rememberRoom, rememberedRooms } from "./device-memory.js?v=20";
+import { isLocationAlreadyAllowed } from "./location.js?v=20";
+import { bindSharing, endSharing, findMe, startSharing } from "./location-share.js?v=20";
+import { createMapPanels } from "./map-panels.js?v=20";
+import { flyTo, getMap, initMap, putUnderCrosshair, setMapKind, setTilt, spotUnderCrosshair } from "./map-view.js?v=20";
+import { clearPeople, initials, onSpotPinTap, peopleLabel, renderPeople, renderSpot, showEveryone } from "./people-view.js?v=20";
+import { bindSearch, closeSearch, resetSearch } from "./place-search.js?v=20";
 import {
   createRoom,
   deleteRoom,
@@ -15,20 +15,21 @@ import {
   getRoomMeta,
   joinMember,
   leaveMember,
+  removeMeetingSpot,
   restorePresence,
   serverNow,
   setMeetingSpot,
   subscribeMaintenance,
   subscribeRoom,
-} from "./room-service.js?v=10";
-import { $, setText, showToast, state } from "./room-state.js?v=1";
-import { chooseRoute, clearRoutes, onRouteReady, renderRoutes, routeOptionAt, showMyRoute } from "./routes-view.js?v=1";
-import { LIMITS, cleanText, isValidRoomCode, normalizeMembers, normalizeSpot } from "./sanitize.js?v=1";
-import { hideSheet, initSheets, showSheet } from "./sheets.js?v=1";
-import { AUTO_LEAVE_TIMES, createStartPage, showTimeHint } from "./start-page.js?v=1";
-import { toggleTheme } from "./theme.js?v=1";
-import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=1";
-import { VoiceCallManager } from "./voice-call.js?v=6";
+} from "./room-service.js?v=20";
+import { $, setText, showToast, state } from "./room-state.js?v=20";
+import { chooseRoute, clearRoutes, onRouteReady, renderRoutes, routeOptionAt, showMyRoute } from "./routes-view.js?v=20";
+import { LIMITS, cleanText, isValidRoomCode, normalizeMembers, normalizeSpot } from "./sanitize.js?v=20";
+import { hideSheet, initSheets, showSheet } from "./sheets.js?v=20";
+import { AUTO_LEAVE_TIMES, createStartPage, showTimeHint } from "./start-page.js?v=20";
+import { toggleTheme } from "./theme.js?v=20";
+import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=20";
+import { VoiceCallManager } from "./voice-call.js?v=20";
 
 let voice = null;
 let callStartedAt = null;
@@ -107,6 +108,7 @@ async function enterRoom(code, { name, remember: keep, share, autoLeaveMinutes }
     onMeetingSpot: (spot) => {
       if (state.roomCode !== code) return;
       state.meetingSpot = normalizeSpot(spot);
+      if (!state.meetingSpot) hideSheet("spotSheet"); // a friend may have just removed it
       renderSpot();
       updateOutsideLinks();
       renderRoom();
@@ -352,6 +354,30 @@ async function confirmPin() {
   }
 }
 
+/** Move or remove the pin, or place the first one. */
+function editPin() {
+  if (state.isPickingPin || panels.isFull()) return;
+  if (!state.meetingSpot) return startPicking();
+  panels.closeMore();
+  panels.hideCard();
+  switchTab("mapView");
+  showSheet("spotSheet");
+}
+
+async function removePin() {
+  const label = state.meetingSpot?.label;
+  hideSheet("spotSheet");
+  if (!label) return;
+  try {
+    await removeMeetingSpot(state.roomCode);
+    showToast("Meeting spot removed");
+    await say({ type: "system", text: `${state.myName} removed the meeting spot: ${label}` });
+  } catch (err) {
+    console.warn("Could not remove the meeting spot:", err);
+    showToast("Could not remove it. Check your connection and try again.");
+  }
+}
+
 /* ---------- Call ---------- */
 
 function openVoice() {
@@ -495,7 +521,7 @@ const actions = {
     showMyRoute();
   }),
   search: onMap(() => $("placeSearchInput").focus()),
-  pin: () => startPicking(state.meetingSpot?.label, state.meetingSpot),
+  pin: editPin,
   me: onMap(findMe),
   people: onMap(() => showSheet("peopleSheet")),
   everyone: onMap(() => showEveryone() || showToast("Nobody is sharing a location yet")),
@@ -521,6 +547,9 @@ function bindRoom() {
   $("locateBtn").addEventListener("click", findMe);
 
   $("peekPinBtn").addEventListener("click", () => startPicking());
+  $("movePinBtn").addEventListener("click", () => startPicking(state.meetingSpot?.label, state.meetingSpot));
+  $("removePinBtn").addEventListener("click", removePin);
+  onSpotPinTap(editPin);
   $("confirmPinBtn").addEventListener("click", confirmPin);
   $("pinNameInput").addEventListener("keydown", (e) => e.key === "Enter" && e.target.blur());
   $("cancelPinBtn").addEventListener("click", () => {

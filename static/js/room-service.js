@@ -1,5 +1,5 @@
-import { MEETPIN_CONFIG } from "./config.js?v=5";
-import { isValidRoomCode } from "./sanitize.js?v=1";
+import { MEETPIN_CONFIG } from "./config.js?v=20";
+import { isValidRoomCode } from "./sanitize.js?v=20";
 
 let dbPromise = null;
 let fbDb = null;
@@ -173,6 +173,11 @@ export async function setMeetingSpot(roomCode, spot) {
   const { db, mod } = await ensureDb();
   const spotRef = mod.ref(db, roomPath(roomCode, "meetingSpot"));
   await mod.set(spotRef, { ...spot, updatedAt: serverNow() });
+}
+
+export async function removeMeetingSpot(roomCode) {
+  const { db, mod } = await ensureDb();
+  await mod.remove(mod.ref(db, roomPath(roomCode, "meetingSpot")));
 }
 
 export async function sendMessage(roomCode, message) {

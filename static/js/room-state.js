@@ -1,5 +1,5 @@
 /** What every part of the room shares: its current state and small page helpers. */
-import { getPeerId } from "./device-memory.js?v=1";
+import { getPeerId } from "./device-memory.js?v=20";
 
 export const state = {
   roomCode: null,

@@ -1,8 +1,8 @@
 /** Start page: name, room time, auto leave and room code. Knows nothing about the room itself. */
-import { savedName, wantsMemory } from "./device-memory.js?v=1";
-import { isValidRoomCode } from "./sanitize.js?v=1";
-import { $, setText } from "./room-state.js?v=1";
-import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=1";
+import { savedName, wantsMemory } from "./device-memory.js?v=20";
+import { isValidRoomCode } from "./sanitize.js?v=20";
+import { $, setText } from "./room-state.js?v=20";
+import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=20";
 
 export const DAY_MINUTES = 24 * 60;
 export const AUTO_LEAVE_TIMES = {

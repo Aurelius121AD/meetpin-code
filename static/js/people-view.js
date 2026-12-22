@@ -1,12 +1,18 @@
 /** The people in the room and the meeting spot: markers on the map and the People panel. */
-import { fitPoints, flyTo, getMap } from "./map-view.js?v=1";
-import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=1";
-import { forgetRoute, travelOf } from "./routes-view.js?v=1";
-import { hideSheet } from "./sheets.js?v=1";
+import { fitPoints, flyTo, getMap } from "./map-view.js?v=20";
+import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=20";
+import { forgetRoute, travelOf } from "./routes-view.js?v=20";
+import { hideSheet } from "./sheets.js?v=20";
 
 const markers = new Map();
 const rows = new Map();
 let spotMarker = null;
+let onSpotTap = () => {};
+
+/** Called when the meeting spot's pin is tapped on the map. */
+export function onSpotPinTap(fn) {
+  onSpotTap = fn;
+}
 
 const isMe = (m) => m.id === state.myPeerId;
 const nameOf = (m) => (isMe(m) ? "You" : m.name);
@@ -20,21 +26,27 @@ export function renderSpot() {
   const spot = state.meetingSpot;
   $("roomApp").classList.toggle("no-spot", !spot);
   setText("spot", spot ? spot.label : "No meeting spot yet");
-  setText("pinAction", spot ? "Move pin" : "Set pin");
+  setText("pinAction", spot ? "Move or remove pin" : "Set pin");
   if (!spot) {
     spotMarker?.remove();
     spotMarker = null;
     return;
   }
   if (!spotMarker) {
-    const wrap = document.createElement("div");
+    const wrap = document.createElement("button");
+    wrap.type = "button";
     wrap.className = "spot-marker";
     wrap.innerHTML = `${PIN_SVG}<span class="spot-label"></span>`;
+    wrap.addEventListener("click", (e) => {
+      e.stopPropagation(); // the map below would open its place card
+      onSpotTap();
+    });
     spotMarker = new maplibregl.Marker({ element: wrap, anchor: "bottom" });
     spotMarker.setLngLat([spot.lng, spot.lat]).addTo(getMap());
   }
   spotMarker.setLngLat([spot.lng, spot.lat]);
   spotMarker.getElement().querySelector(".spot-label").textContent = spot.label;
+  spotMarker.getElement().setAttribute("aria-label", `Meeting spot: ${spot.label}. Move or remove it`);
 }
 
 export function renderPeople() {

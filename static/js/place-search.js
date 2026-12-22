@@ -1,6 +1,6 @@
 /** Search for a place by name: free OpenStreetMap services, nearest first. */
-import { getMap } from "./map-view.js?v=1";
-import { $, state } from "./room-state.js?v=1";
+import { getMap } from "./map-view.js?v=20";
+import { $, state } from "./room-state.js?v=20";
 
 const TYPING_PAUSE_MS = 280;
 let searchId = 0;

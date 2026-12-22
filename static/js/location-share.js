@@ -1,9 +1,9 @@
 /** Sharing my location with the room, finding me on my own map, and help when the browser says no. */
-import { MEETPIN_CONFIG } from "./config.js?v=6";
-import { detectBrowser, externalBrowserLink, locationSteps, watchLocation } from "./location.js?v=1";
-import { flyTo, showMyDot } from "./map-view.js?v=1";
-import { updateMember } from "./room-service.js?v=10";
-import { $, setText, showToast, state } from "./room-state.js?v=1";
+import { MEETPIN_CONFIG } from "./config.js?v=20";
+import { detectBrowser, externalBrowserLink, locationSteps, watchLocation } from "./location.js?v=20";
+import { flyTo, showMyDot } from "./map-view.js?v=20";
+import { updateMember } from "./room-service.js?v=20";
+import { $, setText, showToast, state } from "./room-state.js?v=20";
 
 const LABEL = { off: "Share my location", finding: "Finding your location…", on: "Sharing my location" };
 let stopWatching = null;

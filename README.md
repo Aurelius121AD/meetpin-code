@@ -36,7 +36,7 @@ python -m http.server 8000
 | `auto-leave.js`, `theme.js`, `theme-init.js` | Auto leave, light and dark mode |
 | `room-service.js`, `room-state.js`, `sanitize.js`, `config.js` | Database, shared state, input checks, settings |
 
-`static/css/`: `base` (colours, buttons), `start`, `map`, `panels`, `chat`, `layout` (screen sizes), `motion`. Raise the `?v=` number wherever a changed file is loaded.
+`static/css/`: `base` (colours, buttons), `start`, `map`, `panels`, `chat`, `layout` (screen sizes), `motion`. All files share one `?v=` number, in `index.html` and `static/js/`. Raise it everywhere on each update, so browsers never mix old and new files.
 
 Run the checks with `node tests/<name>.mjs`.
 

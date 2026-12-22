@@ -216,6 +216,13 @@ small {
   gap: 10px;
 }
 
+.btn-pair .btn {
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
 .link-btn {
   min-height: 44px;
   padding: 0 4px;

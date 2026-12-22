@@ -63,6 +63,7 @@ check("member with 5000-letter name", False, "PUT", f"{ROOM}/members/u_b", {**me
 check("impossible coordinates", False, "PUT", f"{ROOM}/members/u_b", {**member, "id": "u_b", "lat": 999})
 check("unknown extra field", False, "PUT", f"{ROOM}/members/u_b", {**member, "id": "u_b", "evil": 1})
 check("meeting spot", True, "PUT", f"{ROOM}/meetingSpot", {"label": "Jollibee", "lat": 15.1, "lng": 120.5, "setBy": "Ana", "updatedAt": now})
+check("remove meeting spot", True, "DELETE", f"{ROOM}/meetingSpot")
 check("send message", True, "PUT", f"{ROOM}/messages/m1", msg)
 check("send photo", True, "PUT", f"{ROOM}/messages/m2", {**msg, "type": "photo", "mediaUrl": "data:image/jpeg;base64,AAAA"})
 check("photo from another website", False, "PUT", f"{ROOM}/messages/m3", {**msg, "type": "photo", "mediaUrl": "https://evil.example/a.jpg"})
