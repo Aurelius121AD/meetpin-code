@@ -1,6 +1,6 @@
 /** Simple mode's home page: where I am going, and one line under each big button. */
-import { $, setText, state } from "./room-state.js?v=21";
-import { travelOf } from "./routes-view.js?v=21";
+import { $, setText, state } from "./room-state.js?v=22";
+import { travelOf } from "./routes-view.js?v=22";
 
 /** "1 h 5 min" as whole words. */
 function inWords(time) {

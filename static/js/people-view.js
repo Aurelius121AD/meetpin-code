@@ -1,8 +1,8 @@
 /** The people in the room and the meeting spot: markers on the map and the People panel. */
-import { fitPoints, flyTo, getMap } from "./map-view.js?v=21";
-import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=21";
-import { forgetRoute, travelOf } from "./routes-view.js?v=21";
-import { hideSheet } from "./sheets.js?v=21";
+import { fitPoints, flyTo, getMap } from "./map-view.js?v=22";
+import { $, PIN_SVG, hasPosition, setText, state } from "./room-state.js?v=22";
+import { forgetRoute, travelOf } from "./routes-view.js?v=22";
+import { hideSheet } from "./sheets.js?v=22";
 
 const markers = new Map();
 const rows = new Map();
@@ -28,7 +28,7 @@ export function renderSpot() {
   setText("spot", spot ? spot.label : "No meeting spot yet");
   setText("pinAction", spot ? "Move or remove pin" : "Set pin");
   if (!spot) {
-    spotMarker?.remove();
+    if (spotMarker) fadeOut(spotMarker);
     spotMarker = null;
     return;
   }
@@ -59,6 +59,16 @@ export function renderPeople() {
   renderRows(list);
 }
 
+/** Pins and faces fade off the map. */
+function fadeOut(marker) {
+  const el = marker.getElement();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return marker.remove();
+  el.style.pointerEvents = "none";
+  el.inert = true;
+  const fades = [...el.children].map((part) => part.animate({ opacity: 0 }, { duration: 220, easing: "ease-out", fill: "forwards" }).finished);
+  Promise.allSettled(fades).then(() => marker.remove());
+}
+
 function renderMarkers(list) {
   const shown = new Set();
   for (const m of list) {
@@ -85,7 +95,7 @@ function renderMarkers(list) {
   }
   for (const [id, marker] of markers) {
     if (shown.has(id)) continue;
-    marker.remove();
+    fadeOut(marker);
     markers.delete(id);
     forgetRoute(id);
   }

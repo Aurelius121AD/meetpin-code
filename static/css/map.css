@@ -81,7 +81,8 @@
   overflow-y: auto;
   padding: 6px;
   border-radius: 20px;
-  background: var(--page);
+  border: 1px solid var(--line);
+  background: var(--field);
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.24);
 }
 
@@ -111,6 +112,27 @@
   grid-column: 1 / -1;
 }
 
+.search-item small:empty {
+  display: none;
+}
+
+.search-item.action strong {
+  color: var(--accent);
+}
+
+.search-item.waiting strong {
+  color: var(--muted);
+}
+
+.search-item.ghost {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  z-index: -1;
+  width: auto;
+  pointer-events: none;
+}
+
 /* Below the map: tools, credit, then the panel. Only the parts themselves catch taps. */
 .map-bottom {
   position: absolute;
@@ -135,6 +157,26 @@
   gap: 12px;
   padding: 0 calc(var(--safe-right) + 14px) 8px calc(var(--safe-left) + 14px);
   pointer-events: none !important;
+}
+
+/* Bigger buttons, one tap away */
+.map-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 16px 0 13px;
+  border-radius: 23px;
+  background: var(--field);
+  box-shadow: var(--shadow);
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.place-card:not(.hidden) + .map-pill,
+.is-picking .map-pill {
+  display: none;
 }
 
 .map-tools {
@@ -403,7 +445,7 @@
 }
 
 /* Full screen: only the map, its credit and the way back */
-.full-map :is(.map-top, .peek, .bottom-nav, .place-card, .more-page, .maplibregl-ctrl-bottom-right),
+.full-map :is(.map-top, .map-pill, .peek, .bottom-nav, .place-card, .more-page, .maplibregl-ctrl-bottom-right),
 .full-map .map-tools > :not(.exit-full) {
   display: none !important;
 }

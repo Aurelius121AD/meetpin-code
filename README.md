@@ -7,7 +7,7 @@ Create a temporary meetup room in 1 tap (no account needed), share the link with
 - **Auto leave:** Takes only you out of the room at a time you choose, with a warning one minute before.
 - **Group chat:** Messages, quick pings and live photos.
 - **Group call:** Browser-to-browser audio (WebRTC), using Firebase for signaling and Google's free public STUN servers.
-- **Simple mode:** Bigger text and one home page with four big buttons, for older or less techy friends. Turn it on from the start page or the room's buttons, or send a **Simple invite** link (`&simple=1`) that opens in it. **Full version** goes back.
+- **Simple mode:** Bigger text and one home page with four big buttons, for older or less techy friends. Turn it on from the start page, the button on the map or the room's buttons, or send a **Simple invite** link (`&simple=1`) that opens in it. **Full version** goes back.
 - **Light and dark mode:** Follows the phone's setting, with a button to change it.
 
 ## Stack ($0/month)
@@ -15,7 +15,7 @@ Create a temporary meetup room in 1 tap (no account needed), share the link with
 - **Icons and font:** Lucide (ISC licence, `static/img/icons.svg`) and Figtree (Google Fonts)
 - **Realtime Sync & Signaling:** Firebase Realtime Database (Spark Plan, `/meetpin_rooms/{roomCode}`)
 - **Voice Call:** WebRTC (`RTCPeerConnection`) + Google Public STUN
-- **Hosting:** Vercel and GitHub Pages (free HTTPS required for GPS & Microphone)
+- **Hosting:** Vercel (free HTTPS required for GPS & Microphone). The public `meetpin` repo only shows the project and forwards old GitHub Pages links to it
 - **Road routes:** TomTom Routing API with live traffic (free: 20,000 routes a month per account, no card), with up to three choices, shortest first. Without a key, when the free routes run out, or if TomTom is down, MeetPin uses the free OpenStreetMap server instead (Valhalla, run by FOSSGIS). Both receive the coordinates of a member and of the meeting spot, never names or room codes. If both are down, a dashed straight line is shown. Set the key as `tomtomKey` in `static/js/config.js`; it is public, so keep that TomTom account without a card or prepaid credit.
 
 ## Run locally
@@ -31,7 +31,8 @@ python -m http.server 8000
 | `app.js` | Entering and leaving rooms, and connecting the parts below |
 | `start-page.js`, `time-picker.js`, `device-memory.js` | Start page, room time, what this device remembers |
 | `map-view.js`, `map-styles.js`, `map-panels.js`, `sheets.js` | The map, its look, and the panels over it |
-| `people-view.js`, `routes-view.js`, `routing.js`, `route-sources.js`, `place-search.js` | Markers, routes and place search |
+| `people-view.js`, `routes-view.js`, `routing.js`, `route-sources.js`, `place-search.js` | Markers, routes and the search box |
+| `nearby-places.js`, `map-tiles.js`, `place-match.js`, `place-services.js`, `search-list.js` | Search: places nearby kept on the device, what fits and in which order, the internet services, the list |
 | `location.js`, `location-share.js` | GPS, sharing, and help when it is blocked |
 | `chat-view.js`, `camera.js`, `voice-call.js` | Chat, photos and calls |
 | `auto-leave.js`, `theme.js`, `theme-init.js` | Auto leave, light and dark mode |

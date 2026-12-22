@@ -1,10 +1,10 @@
 /** The map itself: its look, where it points, and what of it is not covered by controls. */
-import { MEETPIN_CONFIG } from "./config.js?v=21";
-import { addRouteLayers, mapCredit, mapStyle } from "./map-styles.js?v=21";
-import { isSimple } from "./mode.js?v=21";
-import { $, state } from "./room-state.js?v=21";
-import { openSheetRect } from "./sheets.js?v=21";
-import { currentTheme, onThemeChange } from "./theme.js?v=21";
+import { MEETPIN_CONFIG } from "./config.js?v=22";
+import { addRouteLayers, mapCredit, mapStyle } from "./map-styles.js?v=22";
+import { isSimple } from "./mode.js?v=22";
+import { $, state } from "./room-state.js?v=22";
+import { openSheetRect } from "./sheets.js?v=22";
+import { currentTheme, onThemeChange } from "./theme.js?v=22";
 
 let map = null;
 let myDot = null;

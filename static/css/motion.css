@@ -35,6 +35,10 @@
     animation: rise-in 0.3s var(--ease-out);
   }
 
+  .room-app {
+    animation: fade-in 0.3s ease;
+  }
+
   .pin-banner,
   .voice-banner {
     animation: rise-in 0.32s var(--ease-out);
@@ -43,6 +47,40 @@
   .place-card {
     transform-origin: left bottom;
     animation: pop-in 0.28s var(--ease-out);
+  }
+
+  .map-pill {
+    animation: pop-in 0.28s var(--ease-out);
+  }
+
+  /* Small things on the map fade away instead of vanishing */
+  .place-card,
+  .crosshair,
+  .search-clear {
+    transition: opacity 0.2s ease, scale 0.2s ease, display 0.2s allow-discrete;
+  }
+
+  :is(.place-card, .crosshair, .search-clear).hidden {
+    opacity: 0;
+    scale: 0.92;
+    pointer-events: none;
+  }
+
+  .place-card.hidden {
+    position: absolute; /* what takes its place moves in at once */
+  }
+
+  .search-clear {
+    animation: pop-in 0.2s var(--ease-out);
+  }
+
+  /* Pins and faces */
+  :is(.spot-marker, .friend-marker) > * {
+    animation: fade-in 0.35s ease;
+  }
+
+  .search-item.waiting strong {
+    animation: breathe 1.2s ease-in-out infinite;
   }
 
   .crosshair .pin-logo {
@@ -129,6 +167,18 @@
   from {
     opacity: 0;
     translate: 0 14px;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
   }
 }
 

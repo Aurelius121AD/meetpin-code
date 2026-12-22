@@ -1,14 +1,14 @@
 /** Joins the parts of MeetPin together: entering and leaving rooms, the map tools, calls and auto leave. */
-import { createAutoLeave } from "./auto-leave.js?v=21";
-import { bindChat, chatOpened, renderMessages, resetChat, say } from "./chat-view.js?v=21";
-import { forgetEverything, forgetRoom, remember, rememberRoom, rememberedRooms } from "./device-memory.js?v=21";
-import { isLocationAlreadyAllowed } from "./location.js?v=21";
-import { bindSharing, endSharing, findMe, startSharing } from "./location-share.js?v=21";
-import { createMapPanels } from "./map-panels.js?v=21";
-import { flyTo, getMap, initMap, putUnderCrosshair, setMapKind, setTilt, spotUnderCrosshair } from "./map-view.js?v=21";
-import { homeTab, isSimple, onModeChange, toggleMode } from "./mode.js?v=21";
-import { clearPeople, initials, onSpotPinTap, peopleLabel, renderPeople, renderSpot, showEveryone } from "./people-view.js?v=21";
-import { bindSearch, closeSearch, resetSearch } from "./place-search.js?v=21";
+import { createAutoLeave } from "./auto-leave.js?v=22";
+import { bindChat, chatOpened, renderMessages, resetChat, say } from "./chat-view.js?v=22";
+import { forgetEverything, forgetRoom, remember, rememberRoom, rememberedRooms } from "./device-memory.js?v=22";
+import { isLocationAlreadyAllowed } from "./location.js?v=22";
+import { bindSharing, endSharing, findMe, startSharing } from "./location-share.js?v=22";
+import { createMapPanels } from "./map-panels.js?v=22";
+import { flyTo, getMap, initMap, putUnderCrosshair, setMapKind, setTilt, spotUnderCrosshair } from "./map-view.js?v=22";
+import { homeTab, isSimple, onModeChange, toggleMode } from "./mode.js?v=22";
+import { clearPeople, initials, onSpotPinTap, peopleLabel, renderPeople, renderSpot, showEveryone } from "./people-view.js?v=22";
+import { bindSearch, closeSearch, prepareSearch, resetSearch } from "./place-search.js?v=22";
 import {
   createRoom,
   deleteRoom,
@@ -22,16 +22,16 @@ import {
   setMeetingSpot,
   subscribeMaintenance,
   subscribeRoom,
-} from "./room-service.js?v=21";
-import { $, setText, showToast, state } from "./room-state.js?v=21";
-import { chooseRoute, clearRoutes, onRouteReady, renderRoutes, routeOptionAt, showMyRoute } from "./routes-view.js?v=21";
-import { LIMITS, cleanText, isValidRoomCode, normalizeMembers, normalizeSpot } from "./sanitize.js?v=21";
-import { hideSheet, initSheets, showSheet } from "./sheets.js?v=21";
-import { renderHome } from "./simple-home.js?v=21";
-import { AUTO_LEAVE_TIMES, createStartPage, showTimeHint } from "./start-page.js?v=21";
-import { toggleTheme } from "./theme.js?v=21";
-import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=21";
-import { VoiceCallManager } from "./voice-call.js?v=21";
+} from "./room-service.js?v=22";
+import { $, setText, showToast, state } from "./room-state.js?v=22";
+import { chooseRoute, clearRoutes, onRouteReady, renderRoutes, routeOptionAt, showMyRoute } from "./routes-view.js?v=22";
+import { LIMITS, cleanText, isValidRoomCode, normalizeMembers, normalizeSpot } from "./sanitize.js?v=22";
+import { hideSheet, initSheets, showSheet } from "./sheets.js?v=22";
+import { renderHome } from "./simple-home.js?v=22";
+import { AUTO_LEAVE_TIMES, createStartPage, showTimeHint } from "./start-page.js?v=22";
+import { toggleTheme } from "./theme.js?v=22";
+import { clockLabel, createTimePicker, durationLabel } from "./time-picker.js?v=22";
+import { VoiceCallManager } from "./voice-call.js?v=22";
 
 let voice = null;
 let call = { inCall: false, muted: false, startedAt: null };
@@ -632,6 +632,7 @@ bindChat((spot) => {
 bindSharing({
   status: renderRoom,
   firstFix: (lat, lng) => {
+    prepareSearch();
     if (state.isPickingPin) return; // do not move the map from under the pin
     if (state.meetingSpot) showEveryone();
     else flyTo(lng, lat, { zoom: 16 });

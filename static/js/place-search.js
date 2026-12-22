@@ -1,55 +1,43 @@
-/** Search for a place by name: free OpenStreetMap services, nearest first. */
-import { getMap } from "./map-view.js?v=21";
-import { $, state } from "./room-state.js?v=21";
+/**
+ * Search for a place by name, nearest first. Each letter is answered at once from this device:
+ * places searched before and every named place nearby. The internet then adds places farther away.
+ */
+import { forgetPlaces, rememberPlace, rememberedPlaces } from "./device-memory.js?v=22";
+import { getMap } from "./map-view.js?v=22";
+import { areaNear, loadAround, nearbyPlaces } from "./nearby-places.js?v=22";
+import { distanceLabel, metresApart, pickPlaces, plain } from "./place-match.js?v=22";
+import { searchEverywhere, searchOnline } from "./place-services.js?v=22";
+import { $, state } from "./room-state.js?v=22";
+import { showRows } from "./search-list.js?v=22";
 
-const TYPING_PAUSE_MS = 280;
-let searchId = 0;
+const TYPING_PAUSE_MS = 180;
+const MOST_RECENT = 5;
+
+let onPick = () => {};
 let typingTimer = null;
+let request = null; // stops the internet search that is no longer needed
+let online = { query: "", items: [], waiting: false, failed: false, everywhere: false };
 
-function kmBetween(from, lng, lat) {
-  return turf.distance(turf.point([from.lng, from.lat]), turf.point([lng, lat]), { units: "kilometers" });
+const nearMe = () => state.myCoords || getMap()?.getCenter();
+const typedText = () => $("placeSearchInput").value.trim();
+const isOpen = () => !$("searchResults").classList.contains("hidden");
+
+/** Gets the places around the user ready before they search. */
+export function prepareSearch() {
+  const near = nearMe();
+  if (near) loadAround(near, () => isOpen() && render());
 }
 
-async function askPhoton(query, near) {
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=${near.lat}&lon=${near.lng}&limit=10`;
-  const data = await (await fetch(url)).json();
-  return (data.features || []).map((f) => {
-    const p = f.properties || {};
-    const [lng, lat] = f.geometry.coordinates;
-    const area = [p.street, p.district, p.city || p.county, p.state].filter(Boolean).join(", ");
-    return { title: p.name || p.street || query, subtitle: area || "Philippines", lng, lat };
-  });
-}
-
-async function askNominatim(query) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=ph&q=${encodeURIComponent(query)}`;
-  const data = await (await fetch(url)).json();
-  return (data || []).map((d) => {
-    const [title, ...area] = d.display_name.split(",");
-    return { title, subtitle: area.slice(0, 3).join(",").trim(), lng: Number(d.lon), lat: Number(d.lat) };
-  });
-}
-
-function row(title, subtitle, distance, onClick) {
-  const node = document.createElement(onClick ? "button" : "div");
-  node.className = "search-item";
-  for (const [tag, text] of [["strong", title], ["span", distance], ["small", subtitle]]) {
-    const part = document.createElement(tag);
-    part.textContent = text;
-    node.append(part);
-  }
-  if (onClick) {
-    node.type = "button";
-    node.addEventListener("click", onClick);
-  }
-  return node;
+function stopRequest() {
+  clearTimeout(typingTimer);
+  request?.abort();
+  request = null;
 }
 
 /** Hides the list and drops any search still loading, so it cannot reopen it. Returns whether it was open. */
 export function closeSearch() {
-  clearTimeout(typingTimer);
-  searchId++;
-  const wasOpen = !$("searchResults").classList.contains("hidden");
+  stopRequest();
+  const wasOpen = isOpen();
   $("searchResults").classList.add("hidden");
   if (wasOpen) $("placeSearchInput").blur(); // puts the phone keyboard away too
   return wasOpen;
@@ -65,43 +53,123 @@ export function resetSearch() {
   setQuery("");
 }
 
-async function search(text, onPick) {
-  const id = ++searchId;
-  const query = text.trim();
-  if (query.length < 2) return $("searchResults").classList.add("hidden");
-
-  const near = state.myCoords || getMap().getCenter();
-  let items = await askPhoton(query, near).catch(() => []);
-  if (items.length === 0) items = await askNominatim(query).catch(() => []);
-  if (id !== searchId) return; // cleared, closed or typed again meanwhile
-
-  items = items.map((item) => ({ ...item, km: kmBetween(near, item.lng, item.lat) }));
-  items.sort((a, b) => a.km - b.km);
-  const found = items.slice(0, 6).map((item) =>
-    row(item.title, item.subtitle, item.km < 1 ? `${Math.round(item.km * 1000)} m` : `${item.km.toFixed(1)} km`, () => {
-      closeSearch();
-      setQuery(item.title);
-      onPick(item);
-    })
-  );
-  if (found.length === 0) found.push(row(`No places found for "${query}"`, "Try adding the city, like Jollibee Angeles", ""));
-  $("searchResults").replaceChildren(...found);
-  $("searchResults").classList.remove("hidden");
+function choose(place) {
+  closeSearch();
+  setQuery(place.title);
+  rememberPlace({ title: place.title, subtitle: subtitleOf(place), lng: place.lng, lat: place.lat });
+  onPick(place);
 }
 
-/** onPick({ title, lng, lat }) */
-export function bindSearch(onPick) {
+function subtitleOf(place) {
+  if (place.subtitle) return place.subtitle;
+  const area = areaNear(place);
+  return area ? `${place.kind}, near ${area.title}` : place.kind || "";
+}
+
+function placeRow(place) {
+  const before = place.from === "recent" ? "Searched before" : "";
+  return {
+    key: `${place.name}|${place.lng.toFixed(3)}|${place.lat.toFixed(3)}`,
+    title: place.title,
+    subtitle: [before, subtitleOf(place)].filter(Boolean).join(" · "),
+    distance: distanceLabel(place.metres),
+    onClick: () => choose(place),
+  };
+}
+
+const recentPlaces = () => rememberedPlaces().map((p) => ({ ...p, name: plain(p.title), from: "recent" }));
+
+/** Before typing: the places this device searched for lately. */
+function recentRows(near) {
+  const rows = recentPlaces()
+    .slice(0, MOST_RECENT)
+    .map((p) => ({ ...p, metres: metresApart(near, p) }))
+    .sort((a, b) => a.metres - b.metres)
+    .map(placeRow);
+  if (rows.length) rows.push({ key: "forget", title: "Clear searched places", action: true, onClick: clearRecent });
+  return rows;
+}
+
+function clearRecent() {
+  forgetPlaces();
+  $("searchResults").classList.add("hidden");
+  $("placeSearchInput").focus();
+}
+
+function render() {
+  const near = nearMe();
+  const query = typedText();
+  const answers = online.query === query ? online : { items: [], waiting: false };
+  let rows;
+  if (!near) rows = [];
+  else if (!plain(query)) rows = recentRows(near);
+  else {
+    const places = [...recentPlaces(), ...answers.items, ...nearbyPlaces()];
+    const areaOf = (place) => areaNear(place)?.name || "";
+    rows = pickPlaces(query, places, near, { areaOf }).map(placeRow);
+    if (answers.waiting && rows.length < 3) rows.push({ key: "wait", title: "Looking farther away…", waiting: true });
+    else if (!answers.waiting && answers.failed && !answers.everywhere) {
+      rows.push({ key: "far", title: `Search farther away for “${query}”`, action: true, onClick: () => searchFar(query) });
+    } else if (!rows.length && answers.everywhere) {
+      rows.push({ key: "none", title: `No places found for “${query}”`, subtitle: "Try adding the city, like Jollibee Angeles" });
+    } else if (!rows.length) rows.push({ key: "wait", title: "Looking…", waiting: true });
+  }
+  if (rows.length) showRows($("searchResults"), rows);
+  $("searchResults").classList.toggle("hidden", !rows.length);
+}
+
+/** Asks the internet and adds what it finds to the list, if the user is still looking for the same thing. */
+async function ask(query, service, everywhere = false) {
+  stopRequest();
+  const mine = (request = new AbortController());
+  const kept = online.query === query ? online.items : [];
+  online = { query, items: kept, waiting: true, failed: false, everywhere };
+  render();
+  let found = null;
+  try {
+    found = await service(query, nearMe(), mine.signal);
+  } catch (err) {
+    if (mine.signal.aborted) return;
+    console.warn("Place search did not answer:", err.message);
+  }
+  if (request !== mine) return;
+  request = null;
+  const items = (found || []).map((p) => ({ ...p, name: plain(p.title), from: "online" }));
+  online = { query, items: [...items, ...kept], waiting: false, failed: !items.length, everywhere };
+  render();
+}
+
+function searchFar(query) {
+  $("placeSearchInput").focus();
+  return ask(query, searchEverywhere, true);
+}
+
+function typed() {
+  const query = typedText();
+  $("clearSearchBtn").classList.toggle("hidden", !$("placeSearchInput").value);
+  stopRequest();
+  if (query !== online.query) online = { query, items: [], waiting: plain(query).length > 0, failed: false, everywhere: false };
+  render();
+  if (plain(query).length > 0 && online.waiting) typingTimer = setTimeout(() => ask(query, searchOnline), TYPING_PAUSE_MS);
+}
+
+/** pick({ title, lng, lat }) */
+export function bindSearch(pick) {
+  onPick = pick;
   const input = $("placeSearchInput");
-  input.addEventListener("input", () => {
-    $("clearSearchBtn").classList.toggle("hidden", !input.value);
-    clearTimeout(typingTimer);
-    typingTimer = setTimeout(() => search(input.value, onPick), TYPING_PAUSE_MS);
-  });
+  input.addEventListener("input", typed);
   // Tapping back into the box brings the list back
-  input.addEventListener("focus", () => search(input.value, onPick));
-  input.addEventListener("keydown", (e) => e.key === "Escape" && closeSearch());
+  input.addEventListener("focus", () => {
+    prepareSearch();
+    typed();
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeSearch();
+    if (e.key === "Enter" && plain(typedText()) && !online.everywhere) searchFar(typedText());
+  });
   $("clearSearchBtn").addEventListener("click", () => {
-    resetSearch();
+    setQuery("");
     input.focus();
+    typed();
   });
 }
