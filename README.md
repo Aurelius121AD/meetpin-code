@@ -1,5 +1,7 @@
 # MeetPin — Temporary Meetup Rooms ($0/month)
 
+**Live app:** https://meetpin-chi.vercel.app
+
 Create a temporary meetup room in 1 tap (no account needed), share the link with friends, and coordinate in real time:
 - **Live map:** Everyone who shares sees each other and the **meeting spot**, with road routes, times and distances. Street map by default, with satellite and 3D as options.
 - **Location on by default:** "Share my location" is already ticked on the start page. The browser still asks first, and anyone can turn it off.
@@ -24,6 +26,14 @@ Serve the folder over HTTP, then open http://localhost:8000 (it uses the live Fi
 ```
 python -m http.server 8000
 ```
+
+## Make your own copy
+The settings in `static/js/config.js` belong to the live app. For your own version, replace them with your own:
+
+1. Create a free Firebase project with a Realtime Database, then put its settings in `firebaseConfig` and its project ID in `.firebaserc`.
+2. Publish the rules in `config/firebase.rules.json` to it (see Security below).
+3. Put your own TomTom key in `tomtomKey`, or leave it empty to use OpenStreetMap routes. The live app's key only works on its own site.
+4. If your database address is not on `firebasedatabase.app` or `firebaseio.com`, add it to the Content Security Policy in `index.html` and `vercel.json`.
 
 ## Code
 | Files in `static/js/` | Job |
@@ -65,3 +75,6 @@ Only the project owner can switch it. Use `true` before an update and `false` af
 ```
 npx firebase-tools database:set /meetpin_config/maintenance/active -d true --force
 ```
+
+## Licence
+MIT, see [LICENSE](LICENSE). The icons come from Lucide, see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Map data and the outside services have their own terms.
